@@ -18,11 +18,17 @@ PORT=8000 python server.py
 
 ## Vercel에 배포
 
-Vercel은 파일을 보관하지 않아 Supabase가 꼭 필요합니다.
+저장소를 가져와 설정을 바꾸지 않고 Deploy를 누르면 됩니다. (Application Preset: Other, Root Directory: `./`)
+
+**체험판 (기본):** 환경변수를 넣지 않으면 샘플 데이터로 열립니다. 화면과 기능 의견을 받는 용도입니다.
+방문자가 적은 내용은 그 브라우저에만 최대 3일 저장되고 서버에는 저장되지 않습니다.
+구글 로그인과 Supabase 연결은 꺼져 있습니다.
+
+**실제 서비스:** Vercel은 파일을 보관하지 않아 Supabase가 필요합니다.
 
 1. Supabase SQL Editor에서 `supabase.sql`을 실행하고, Storage에 비공개 버킷 `pet-photos`를 만듭니다.
    (앱의 Supabase 연결 화면을 이미 썼다면 버킷은 만들어져 있습니다.)
-2. Vercel에서 이 저장소를 가져오고 환경변수 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`를 넣습니다.
+2. Vercel 환경변수에 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`를 넣고 다시 배포합니다.
    구글 로그인을 쓰려면 `GOOGLE_CLIENT_ID`도 넣습니다.
 
 ## 외부 코드

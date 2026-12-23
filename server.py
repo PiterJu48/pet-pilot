@@ -227,10 +227,13 @@ class Handler(BaseHTTPRequestHandler):
                 os.replace(tmp, path)
         return self.send_file(path, cache=True)
 
+    def page_html(self, html):  # 체험판(api/index.py)이 화면에 덧붙일 때 바꿔 쓴다
+        return html
+
     def send_index(self, page="index.html"):
         """static 파일 주소에 수정 시각을 붙여, 고친 뒤 옛 파일이 캐시에서 나오지 않게 한다."""
         with open(os.path.join(STATIC, page), encoding="utf-8") as f:
-            html = f.read()
+            html = self.page_html(f.read())
 
         def stamp(m):
             path = os.path.join(STATIC, m.group(1))
