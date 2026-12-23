@@ -321,6 +321,7 @@ function renderAuth() {
       <button class="btn block" type="submit">${login ? '로그인' : '가입하고 시작하기'}</button>
     </form></div>
     <div class="switch">${login ? '처음이신가요? <button onclick="A.authMode(\'signup\')">회원가입</button>' : '이미 계정이 있나요? <button onclick="A.authMode(\'login\')">로그인</button>'}</div>
+    <div style="margin-top:20px">${Match.card()}</div>
   </div>`;
   mountGoogle();
   $('#authf').onsubmit = async e => {
@@ -366,7 +367,7 @@ async function renderPage() {
 
 function needPet(el) {
   el.innerHTML = `<div class="card empty"><span class="big">🐾</span>아직 등록된 반려동물이 없어요.<br>먼저 우리 아이를 등록해 주세요!<br><br>
-    <button class="btn" onclick="A.petForm()">반려동물 등록하기</button></div>`;
+    <button class="btn" onclick="A.petForm()">반려동물 등록하기</button></div>${S.tab === 'home' ? Match.card() : ''}`;
 }
 
 /* ================= 페이지: 홈 ================= */
@@ -516,6 +517,7 @@ async function pageHome(el) {
       ${due.length ? `<div class="list">${due.map(dueHtml).join('')}</div>` : `<div class="empty">2주 안에 예정된 일정이 없어요.<br><button class="btn ghost sm" style="margin-top:8px" onclick="A.schedForm()">＋ 일정 추가</button></div>`}
     </div>
     ${geneCard(p, false)}
+    ${Match.card()}
     <div class="card row" onclick="A.postForm()" style="cursor:pointer"><div style="font-size:30px">🏆</div>
       <div class="grow"><b>${esc(p.name)} 자랑하기</b><div class="sub">다른 집사들에게 우리 아이를 자랑해 보세요</div></div><span class="muted">›</span></div>`;
 }
@@ -791,7 +793,7 @@ const A = {
     S.joinMode = m; renderAuth();
     const g = $('#authf'); Object.entries(keep).forEach(([k, v]) => g.elements[k] && (g.elements[k].value = v));
   },
-  async logout() { try { await api('POST', 'logout'); } catch (e) { } saveToken(null); S.me = null; S.tab = 'home'; renderAuth(); },
+  async logout() { try { await api('POST', 'logout'); } catch (e) { } saveToken(null); Match.forget(); S.me = null; S.tab = 'home'; renderAuth(); },
   tab(t) { S.tab = t; render(); window.scrollTo(0, 0); },
   selPet(id) { if (!S.with.has(id)) S.with.clear(); else S.with.add(S.petId); S.petId = id; hideSnack(); render(); },
   goRec(k) { S.rec = k; S.tab = 'records'; render(); },
