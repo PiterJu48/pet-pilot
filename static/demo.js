@@ -1,7 +1,7 @@
 'use strict';
 /* 체험판: 기록을 이 브라우저에만 두고, api/ 요청마다 함께 보내 결과를 받는다. 서버에는 저장하지 않는다. */
 (() => {
-  const KEY = 'pet_demo', PKEY = 'pet_demo_photos', DAYS = 3, SAMPLE = 'd'.repeat(32);
+  const KEY = 'pet_demo', PKEY = 'pet_demo_photos', DAYS = 100, SAMPLE = 'd'.repeat(32);
   const sharePage = /\/share$/.test(location.pathname);
   const real = window.fetch.bind(window), mem = {};
   let canStore = true;
@@ -77,7 +77,7 @@
   bar.style.cssText = 'max-width:520px;margin:0 auto;padding:9px 16px;display:flex;align-items:center;gap:10px;background:#2b2622;color:#fff;font-size:12.5px;line-height:1.45';
   bar.innerHTML = '<div style="flex:1"></div>';
   const note = t => { bar.firstChild.textContent = t; };
-  note(sharePage ? '체험판 · 병원에서 보게 될 화면이에요.' : '체험판 · 적은 내용은 이 브라우저에만 최대 3일 저장돼요. 실제 개인정보는 넣지 마세요.');
+  note(sharePage ? '체험판 · 병원에서 보게 될 화면이에요.' : '체험판 · 적은 내용은 이 브라우저에만 최대 100일 저장돼요. 실제 개인정보는 넣지 마세요.');
   if (!sharePage) {
     const b = document.createElement('button');
     b.textContent = '처음부터';
