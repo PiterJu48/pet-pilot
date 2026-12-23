@@ -516,6 +516,7 @@ async function pageHome(el) {
     <div class="card"><h3>📅 다가오는 일정 <button class="more" onclick="A.tab('schedule')">전체 ›</button></h3>
       ${due.length ? `<div class="list">${due.map(dueHtml).join('')}</div>` : `<div class="empty">2주 안에 예정된 일정이 없어요.<br><button class="btn ghost sm" style="margin-top:8px" onclick="A.schedForm()">＋ 일정 추가</button></div>`}
     </div>
+    ${Meal.card()}
     ${geneCard(p, false)}
     ${Match.card()}
     <div class="card row" onclick="A.postForm()" style="cursor:pointer"><div style="font-size:30px">🏆</div>
@@ -793,7 +794,7 @@ const A = {
     S.joinMode = m; renderAuth();
     const g = $('#authf'); Object.entries(keep).forEach(([k, v]) => g.elements[k] && (g.elements[k].value = v));
   },
-  async logout() { try { await api('POST', 'logout'); } catch (e) { } saveToken(null); Match.forget(); S.me = null; S.tab = 'home'; renderAuth(); },
+  async logout() { try { await api('POST', 'logout'); } catch (e) { } saveToken(null); Match.forget(); Meal.forget(); S.me = null; S.tab = 'home'; renderAuth(); },
   tab(t) { S.tab = t; render(); window.scrollTo(0, 0); },
   selPet(id) { if (!S.with.has(id)) S.with.clear(); else S.with.add(S.petId); S.petId = id; hideSnack(); render(); },
   goRec(k) { S.rec = k; S.tab = 'records'; render(); },

@@ -13,7 +13,7 @@
   };
   function clear() {
     [KEY, PKEY].forEach(k => { delete mem[k]; if (canStore) localStorage.removeItem(k); });
-    if (canStore) { localStorage.removeItem('pet_match'); localStorage.setItem('pet_token', 'demo'); }
+    if (canStore) { localStorage.removeItem('pet_match'); localStorage.removeItem('pet_meal'); localStorage.setItem('pet_token', 'demo'); }
   }
   const saved = read(KEY);
   if (!saved || !saved.state || Date.now() - saved.made > DAYS * 86400000) clear();

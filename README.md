@@ -5,6 +5,7 @@
 - 한 번 눌러 기록하기, 루틴, 하루 확인
 - 평소와 달라진 점을 알려 주는 건강 신호 (진단 기능이 아닙니다)
 - 성향 테스트로 나와 맞는 반려동물 찾기, 우리 아이와의 궁합
+- 집밥 만들기: 몸무게와 재료로 양을 계산하고 모자란 영양소 확인
 - QR로 병원에 기록 보여주기
 - SQLite 기본, Supabase 선택 연결
 
@@ -31,6 +32,12 @@ PORT=8000 python server.py
    (앱의 Supabase 연결 화면을 이미 썼다면 버킷은 만들어져 있습니다.)
 2. Vercel 환경변수에 `SUPABASE_URL`, `SUPABASE_SECRET_KEY`를 넣고 다시 배포합니다.
    구글 로그인을 쓰려면 `GOOGLE_CLIENT_ID`도 넣습니다.
+
+## 집밥 계산기의 자료
+
+- 재료 성분: USDA FoodData Central, SR Legacy (2018-04). 번호는 `static/meal-data.js`에 있습니다.
+- 열량과 최소 영양 기준: FEDIAF Nutritional Guidelines 2025
+- 농사로 「반려동물 집밥 만들기」는 상업적 이용 금지(공공누리 제2유형)라 자료를 가져오지 않고 링크만 겁니다.
 
 ## 외부 코드
 

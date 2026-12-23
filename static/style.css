@@ -211,7 +211,7 @@ body:has(#snack.show) #toast{bottom:240px}
 
 /* 성향 매칭 */
 .m-entry{width:100%;text-align:left}
-#match-root{position:fixed;inset:0;z-index:45;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+#match-root,#meal-root{position:fixed;inset:0;z-index:45;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
 .m-in{max-width:520px;margin:0 auto;padding:10px 16px calc(28px + env(safe-area-inset-bottom))}
 .m-in h1{margin:0;font-size:24px;line-height:1.35;outline:none;word-break:keep-all}
 .m-in h2{font-size:18px;margin:26px 2px 12px}
@@ -257,3 +257,19 @@ body:has(#snack.show) #toast{bottom:240px}
 .m-more .sub{margin:4px 0 12px;line-height:1.55}
 .m-prep{background:#fff8e4;margin-top:16px}
 .m-in button:focus-visible,.m-entry:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+/* 집밥 계산기 */
+.meal-cat{margin-top:10px}.meal-cat>.sub{margin-bottom:6px}
+.meal-opt{padding:9px 13px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-size:14px;min-height:42px}
+.meal-opt.on{background:var(--pbg);border-color:var(--p);font-weight:700;color:#a8471f}
+.meal-opt.no{text-decoration:line-through;color:#a89d95;background:#f3efec}
+.meal-sum{text-align:center;background:var(--pbg)}
+.meal-sum .big{font-size:28px;font-weight:800;margin:4px 0}
+.meal-step{width:40px;height:40px;border-radius:12px;background:#f3efec;font-size:18px;font-weight:700;flex:none}
+.meal-g{min-width:58px;text-align:center;white-space:nowrap}
+.meal-verdict{margin-bottom:6px;line-height:1.55}
+.meal-nut{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.meal-nut .bar{margin:6px 0;height:8px}.meal-nut .bar i{background:var(--mint)}
+.meal-nut.low .bar i{background:var(--yel)}.meal-nut.over .bar i{background:var(--red)}
+#meal-root details summary{cursor:pointer;font-weight:600;padding:12px 0;border-top:1px solid var(--line)}
+.meal-steps{margin:0;padding-left:20px;font-size:14px;line-height:1.6;word-break:keep-all}.meal-steps li{margin-bottom:6px}
