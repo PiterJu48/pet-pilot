@@ -1,0 +1,9 @@
+{
+  "name": "펫관리앱",
+  "kind": "server",
+  "runtime": "python",
+  "run": "python server.py",
+  "data_env": {
+    "PET_DATA_DIR": "$DATA/pet"
+  }
+}

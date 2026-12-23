@@ -1,0 +1,26 @@
+# 회원·반려동물 기록과 사진
+*.db
+*.db-*
+*.sqlite*
+*.bak
+data/
+uploads/
+pet/
+
+# 개인 설정·비밀 값
+config.json
+.env
+.env.*
+*.pem
+*.key
+supabase*.json
+
+# 자동 생성 파일
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+.artifact/
+.DS_Store
