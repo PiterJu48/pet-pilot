@@ -14,6 +14,7 @@ config.json
 *.pem
 *.key
 supabase*.json
+tryon.json
 
 # 자동 생성 파일
 __pycache__/

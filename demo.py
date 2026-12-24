@@ -9,6 +9,7 @@ import time
 import traceback
 from datetime import datetime, timedelta
 
+import points
 import server
 
 SAMPLE_TOKEN = "demo"          # 처음 열면 이 계정으로 들어가 있다
@@ -53,6 +54,8 @@ def dump(c):
 class Call(server.Handler):
     """소켓 없이 server.Handler.api() 만 부르기 위한 껍데기."""
 
+    DEMO = True
+
     def __init__(self, token, body):  # noqa: super().__init__ 는 소켓을 읽으므로 부르지 않는다
         self._token, self._body = token, body
 
@@ -89,6 +92,10 @@ def run(req):
         head = parts[0] if parts else ""
         if head == "supabase":
             return 200, {"data": {"connected": False, "owner": False}}
+        if head == "tryon":  # 로그인이 없어 횟수를 셀 수 없으므로 체험판에서는 AI를 부르지 않는다
+            if method != "GET":
+                raise server.ApiError(400, "체험판에서는 쓸 수 없는 기능이에요")
+            return 200, {"data": {"ready": False, "owner": False, "demo": True, "consent": False}}
         if head in ("google", "upload"):
             raise server.ApiError(400, "체험판에서는 쓸 수 없는 기능이에요")
         try:
@@ -101,7 +108,7 @@ def run(req):
             out["state"] = dump(c)
         return 200, out
     except server.ApiError as e:
-        return e.status, {"data": {"error": e.msg}}
+        return e.status, {"data": e.data}
     finally:
         c.close()
 
@@ -156,7 +163,7 @@ def sample(c):
             if n == -8:
                 continue  # 하루쯤 빠뜨린 날
             loose = pid == choco and n in (-2, -1)
-            rec("checks", pid, dad if n % 3 == 0 else me, date=day(n), time="21:10", signs="", memo="간식을 바꿨어요" if loose and n == -2 else "")
+            rec("checks", pid, dad if n < -6 and n % 3 == 0 else me, date=day(n), time="21:10", signs="", memo="간식을 바꿨어요" if loose and n == -2 else "")
             meal = "45" if pid == choco else "30"
             for clock in ("08:10", "18:40"):
                 rec("daily", pid, date=day(n), time=clock, kind="food", value=meal, level="normal", src="tap")
@@ -172,7 +179,29 @@ def sample(c):
     rec("health", nabi, type="vaccine", title="종합백신(FVRCP)", date=day(-120), next_date=day(245), hospital="튼튼동물병원", cost=35000)
     rec("health", nabi, type="checkup", title="기본 혈액검사", date=day(-118), hospital="튼튼동물병원", cost=90000, memo="모두 정상")
 
-    rec("schedules", choco, title="관절 영양제", kind="med", date=day(0), time="20:00", repeat_days=1, done=0)
+    def med(pid, since, **v):
+        rec("meds", pid, unit="정", every_days=1, start_date=day(since), since=day(since), stopped=0, **v)
+        return c.execute("SELECT MAX(id) FROM meds").fetchone()[0]
+
+    skin = med(choco, -5, name="피부약", per=.5, times="08:00,20:00", end_date=day(8), stock=4, memo="밥 먹은 뒤에 주기")
+    joint = med(choco, -30, name="관절 영양제", per=1, times="20:00", end_date="", stock=26)
+    med(nabi, -10, name="인공눈물", per=1, times="", end_date="", gap_hours=4, memo="눈곱이 많을 때만")
+    c.execute("UPDATE meds SET unit='방울' WHERE name='인공눈물'")
+
+    def dose(m, n, slot, due, clock, user, status="given", memo=""):
+        rec("doses", choco, user, med_id=m, date=day(n), slot=slot, due=due, status=status, memo=memo, used=0,
+            given=f"{day(n)} {clock}" if status == "given" else "")
+
+    for n in range(-13, 0):
+        dose(joint, n, "0", "20:00", "20:05", me)
+        if n >= -5:
+            dose(skin, n, "0", "08:00", "08:12", dad if n % 2 else me)
+            if n == -3:
+                dose(skin, n, "1", "20:00", "", me, "skip", "토했어요")
+            else:
+                dose(skin, n, "1", "20:00", "20:05", me)
+    if t.strftime("%H:%M") >= "08:10":
+        dose(skin, 0, "0", "08:00", "08:03", dad)
     rec("schedules", choco, dad, title="미용 예약", kind="grooming", date=day(5), time="14:00", repeat_days=0, done=0)
     rec("schedules", nabi, title="화장실 모래 전체 갈기", kind="etc", date=day(2), time="", repeat_days=14, done=0)
 
@@ -192,6 +221,14 @@ def sample(c):
         put("likes", post_id=post, user_id=user)
     put("comments", post_id=p2, user_id=u3, text="보리야 생일 축하해!", created=ago(18))
     put("comments", post_id=p3, user_id=u2, text="표정이 너무 행복해 보여요 ㅎㅎ", created=ago(2))
+
+    total = 0  # 포인트: 어제까지 6일 이어서 확인했다 → 오늘 확인하면 7일 선물까지 받는다
+    log = [("welcome", ago(2400)), ("pet", ago(2399)), ("routine", ago(2300))] + [("check", f"{day(n)} 21:10:00") for n in range(-6, 0)]
+    for i, (key, at) in enumerate(log):
+        amount = points.EARN[key][2]
+        total += amount
+        put("points", user_id=me, seq=i + 1, ref=points.ref_of(key, datetime.fromisoformat(at)), title=points.EARN[key][1],
+            free=amount, paid=0, free_after=total, paid_after=0, created=at)
 
     s = int(time.time())
     put("shares", token=SAMPLE_SHARE, family_id=fam, pet_id=choco, user_id=me, items=",".join(server.SHARE_ITEMS),

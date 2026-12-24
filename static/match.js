@@ -162,13 +162,12 @@
   /* ---------- 공유 ---------- */
   async function share() {
     const t = D.TYPES[D.typeOf(M.ans)], top = D.rank(M.ans).slice(0, 3).map(r => r.b.name);
-    const url = location.origin + location.pathname + HASH;
+    const url = SITE + HASH;
     const text = `${t[0]} 나는 「${t[1]}」!\n${top.length ? `나와 잘 맞는 친구: ${top.join(', ')}\n` : ''}나와 맞는 반려동물 찾아보기`;
     if (navigator.share) {
       try { return await navigator.share({ text, url }); } catch (e) { if (e.name === 'AbortError') return; }
     }
     sheet(`<h2>결과 공유하기<button type="button" data-x>✕</button></h2>
-      ${location.hostname.startsWith('gf-pv-') ? '<div class="tag red" style="display:block;border-radius:12px;padding:10px;margin-bottom:12px;line-height:1.5">지금은 나만 열 수 있는 미리보기 주소예요. 친구에게는 배포한 주소에서 공유해 주세요.</div>' : ''}
       <div class="f"><textarea id="m-text" readonly rows="5">${esc(text + '\n' + url)}</textarea></div><button class="btn block" data-copy>복사하기</button>`, el => {
       el.querySelector('[data-copy]').onclick = async () => {
         const a = el.querySelector('#m-text');

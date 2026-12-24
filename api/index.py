@@ -16,12 +16,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import demo  # noqa: E402
 import server  # noqa: E402
 import supa  # noqa: E402
+import tryon  # noqa: E402
 
 PROBLEM = ""
 try:
     supa.load(server.DATA)
 except supa.SupaError as e:
     PROBLEM = e.msg
+try:
+    tryon.load(server.DATA)
+except tryon.TryonError as e:  # AI 키가 틀려도 앱은 열린다. AI 기능만 꺼진다
+    print("AI 입혀 보기 설정 오류:", e.msg, flush=True)
 KEYS = [bool(os.environ.get(k)) for k in ("SUPABASE_URL", "SUPABASE_SECRET_KEY")]
 if any(KEYS) and not all(KEYS):
     PROBLEM = "Supabase 주소와 비밀 키 중 하나가 빠졌어요"

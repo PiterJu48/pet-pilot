@@ -25,7 +25,8 @@ async function api(method, path, body) {
   const r = await fetch('api/' + path, opt);
   let data = {};
   try { data = await r.json(); } catch (e) { }
-  if (!r.ok) { const err = new Error(data.error || '요청에 실패했어요'); err.status = r.status; throw err; }
+  if (!r.ok) { const err = new Error(data.error || '요청에 실패했어요'); err.status = r.status; err.data = data; throw err; }
+  if (data.earned) Point.gained(data.earned);
   return data;
 }
 
@@ -69,7 +70,7 @@ const SCHED_KINDS = { health: ['💉', '건강'], med: ['💊', '약'], grooming
 const REPEATS = [[0, '반복 없음'], [1, '매일'], [7, '매주'], [14, '2주마다'], [30, '한 달마다'], [90, '3개월마다'], [365, '1년마다']];
 const TABS = [['home', '🏠', '홈'], ['records', '📒', '기록'], ['schedule', '📅', '일정'], ['money', '💰', '가계부'], ['feed', '🏆', '자랑']];
 
-const SHARE_ITEMS = [['caution', '알레르기·앓는 병'], ['signals', '건강 신호·상태 체크 (메모 포함)'], ['health', '접종·진료 기록 (메모 포함, 비용 제외)'], ['weights', '몸무게'], ['reg_no', '동물등록번호'], ['daily', '밥·산책·배변·물 (최근 14일)']];
+const SHARE_ITEMS = [['caution', '알레르기·앓는 병'], ['meds', '먹는 약과 먹인 기록 (메모 포함, 준 사람 제외)'], ['signals', '건강 신호·상태 체크 (메모 포함)'], ['health', '접종·진료 기록 (메모 포함, 비용 제외)'], ['weights', '몸무게'], ['reg_no', '동물등록번호'], ['daily', '밥·산책·배변·물 (최근 14일)']];
 const SHARE_HOURS = [[1, '1시간'], [24, '24시간'], [72, '3일'], [168, '7일']];
 const stamp = t => new Date(t * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -84,7 +85,7 @@ const petById = id => S.pets.find(p => p.id === id);
 
 function av(p, cls = '') {
   const inner = p && p.photo ? `<img src="${esc(p.photo)}" alt="">` : (p ? (SPECIES[p.species] || '🐾') : '🐾');
-  return `<div class="av ${cls}">${inner}</div>`;
+  return Deco.wrap(p, `<div class="av ${cls}">${inner}</div>`, cls);
 }
 function ageText(b) {
   if (!b) return '';
@@ -173,6 +174,32 @@ function sheet(html, onMount) {
 }
 function closeSheet() { $('#sheet-root').innerHTML = ''; }
 
+/* 병원 화면 미리보기: 열린 창 위에 겹쳐 띄워, 닫으면 고르던 항목이 그대로 남는다 */
+async function sharePreview(petId, items, expires, label, onGo) {
+  let d;
+  try { d = await api('POST', 'shares/preview', { pet_id: petId, items }); } catch (e) { return toast(e.message); }
+  if ($('#pv-root')) return;
+  const el = document.createElement('div'), before = document.activeElement;
+  el.id = 'pv-root'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '병원 화면 미리보기');
+  el.innerHTML = `<div class="pv-head"><b>👀 병원 화면 미리보기</b><button type="button" data-close aria-label="미리보기 닫기">✕</button></div>
+    <div class="pv-body" tabindex="0">${shareHtml({ ...d, expires })}</div>
+    <div class="pv-foot">${onGo ? '<button type="button" class="btn gray" data-close>항목 고치기</button>' : ''}<button type="button" class="btn" data-go>${label}</button></div>`;
+  let pushed = false;
+  const hide = () => {
+    el.remove(); document.body.style.overflow = '';
+    window.removeEventListener('popstate', hide); document.removeEventListener('keydown', key);
+    if (before && before.isConnected) before.focus();
+  };
+  const close = () => { hide(); if (pushed) history.back(); };
+  const key = e => { if (e.key === 'Escape') close(); };
+  el.querySelectorAll('[data-close]').forEach(b => { b.onclick = close; });
+  el.querySelector('[data-go]').onclick = () => { close(); if (onGo) onGo(); };
+  document.body.appendChild(el); document.body.style.overflow = 'hidden';
+  try { history.pushState({ pv: 1 }, ''); pushed = true; } catch (e) { } // 휴대폰 뒤로 가기로도 닫힌다
+  window.addEventListener('popstate', hide); document.addEventListener('keydown', key);
+  el.querySelector('.pv-body').focus();
+}
+
 function fieldHtml(f, v) {
   const val = v ?? f.def ?? '';
   const lab = f.label ? `<label>${esc(f.label)}${f.req ? ' *' : ''}</label>` : '';
@@ -253,12 +280,25 @@ function openForm({ title, fields, init = {}, submit = '저장', onSubmit, onDel
 }
 
 /* ================= 시작 / 로그인 ================= */
+/* 친구에게 알리는 공개 주소. 초대장과 성향 테스트 공유는 어디서 열었든 이 주소로 보낸다. 주소가 바뀌면 여기만 고친다 */
+const SITE = 'https://pet-pilot-five.vercel.app/';
+/* 친구 초대 링크(?invite=코드). 가입할 때까지 들고 있다가 주소에서 지운다 */
+S.invite = (new URLSearchParams(location.search).get('invite') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase();
+if (S.invite) S.authMode = 'signup';
+function dropInvite() {
+  S.invite = '';
+  const q = new URLSearchParams(location.search); if (!q.has('invite')) return;
+  q.delete('invite');
+  try { history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash); } catch (e) { }
+}
 async function boot() {
   if (S.gid === undefined) { try { S.gid = (await api('GET', 'config')).google_client_id || ''; } catch (e) { } }
   try { S.me = await api('GET', 'me'); } catch (e) { S.me = null; }
   if (!S.me) return renderAuth();
+  if (S.invite) { dropInvite(); toast('이미 가입한 계정이에요. 초대 포인트는 처음 가입할 때만 드려요'); }
   await loadPets();
   render();
+  Point.load().catch(() => { }); // 포인트를 못 읽어도 앱은 그대로 쓴다
   notifyCheck(true);
 }
 async function loadPets() {
@@ -301,6 +341,7 @@ async function onGoogle(r) {
 }
 
 function renderAuth() {
+  Deco.theme(null);
   const login = S.authMode === 'login', goog = S.authMode === 'google';
   $('#app').innerHTML = `<div class="auth">
     <div class="hi"><div class="e">🐶🐱</div><h1>펫관리앱</h1><div class="muted">우리 가족 반려동물 건강·일상을 함께 기록해요</div></div>
@@ -317,7 +358,9 @@ function renderAuth() {
       </div>
       ${S.joinMode === 'create'
         ? `<div class="f"><label>가족 이름</label><input name="family_name" placeholder="예) 초코네 가족"></div>`
-        : `<div class="f"><label>가족 코드 (6자리)</label><input name="code" autocapitalize="characters" placeholder="가족에게 받은 코드"><div class="hint">먼저 가입한 가족의 「설정」 화면에서 코드를 볼 수 있어요.</div></div>`}`}
+        : `<div class="f"><label>가족 코드 (6자리)</label><input name="code" autocapitalize="characters" placeholder="가족에게 받은 코드"><div class="hint">먼저 가입한 가족의 「설정」 화면에서 코드를 볼 수 있어요.</div></div>`}
+      ${$('#demo-bar') ? '' : `<div class="f"><label>친구 초대 코드 (선택)</label><input name="invite" autocapitalize="characters" autocomplete="off" maxlength="12" placeholder="없으면 비워 두세요" value="${esc(S.invite)}">
+        ${S.invite ? '<div class="hint">💌 친구 초대로 오셨네요! 가입하면 초대 포인트를 드려요.</div>' : ''}</div>`}`}
       <button class="btn block" type="submit">${login ? '로그인' : '가입하고 시작하기'}</button>
     </form></div>
     <div class="switch">${login ? '처음이신가요? <button onclick="A.authMode(\'signup\')">회원가입</button>' : '이미 계정이 있나요? <button onclick="A.authMode(\'login\')">로그인</button>'}</div>
@@ -330,19 +373,21 @@ function renderAuth() {
     fd.mode = S.joinMode;
     try {
       const r = await api('POST', goog ? 'google' : login ? 'login' : 'signup', goog ? { ...fd, signup: true, credential: S.google.credential } : fd);
-      saveToken(r.token); S.google = null; S.authMode = 'login';
+      saveToken(r.token); dropInvite(); S.google = null; S.authMode = 'login';
       await boot();
-      if (!login) toast('가입을 환영해요! 🎉');
+      if (!login) toast(r.same_family ? '가입을 환영해요! 같은 가족은 초대 포인트가 없어요' : '가입을 환영해요! 🎉');
     } catch (err) { toast(err.message); }
   };
 }
 
 /* ================= 화면 틀 ================= */
 function render() {
+  Deco.theme(pet());
   const showPets = S.tab !== 'feed' && S.tab !== 'settings' && S.tab !== 'money';
   $('#app').innerHTML = `
     <div class="top"><div class="top-row">
       <div class="logo">${S.tab === 'settings' ? '<button onclick="A.tab(\'home\')">‹</button> 설정' : '🐾 펫<span>관리</span>'}</div>
+      ${Point.chip()}
       <button class="icon-btn" onclick="A.tab('settings')" title="설정">⚙️</button>
     </div>
     ${showPets ? `<div class="pets">${S.pets.map(p => `<button class="pet-chip ${p.id === S.petId ? 'on' : ''}" onclick="A.selPet(${p.id})">${av(p)}${esc(p.name)}</button>`).join('')}
@@ -367,7 +412,7 @@ async function renderPage() {
 
 function needPet(el) {
   el.innerHTML = `<div class="card empty"><span class="big">🐾</span>아직 등록된 반려동물이 없어요.<br>먼저 우리 아이를 등록해 주세요!<br><br>
-    <button class="btn" onclick="A.petForm()">반려동물 등록하기</button></div>${S.tab === 'home' ? Match.card() : ''}`;
+    <button class="btn" onclick="A.petForm()">반려동물 등록하기</button><div style="margin-top:10px">${Point.tag('pet')}</div></div>${S.tab === 'home' ? Match.card() : ''}`;
 }
 
 /* ================= 페이지: 홈 ================= */
@@ -418,13 +463,14 @@ function dayCard(p, date, list, check, head) {
     ${S.pets.length > 1 ? `<div class="chips" style="align-items:center"><span class="sub">함께 기록</span>${S.pets.map(x => `<button class="${tg.includes(x) ? 'on' : ''}" aria-pressed="${tg.includes(x)}" onclick="A.withPet(${x.id})">${tg.includes(x) ? '✓ ' : ''}${esc(x.name)}</button>`).join('')}</div>` : ''}
     ${future ? '<div class="empty">아직 오지 않은 날이에요.</div>' : `${quickHtml(list)}
     <div class="sub" style="margin-top:8px;text-align:center">누르면 바로 기록 · 길게 누르면 양을 직접 입력</div>
+    <div class="pt-line">하루 첫 기록 ${Point.tag('daily', '', date)}</div>
     <div class="daycheck">${check ? `<div class="row"><div style="font-size:22px">${diff.length ? '📝' : '✅'}</div><div class="grow"><b>${diff.length ? '평소와 달랐어요' : '평소대로 보냈어요'}</b>
         <div class="sub">${diff.length ? esc(diff.join(', ')) + '<br>' : ''}${esc([check.time, check.by_name].filter(Boolean).join(' '))} 확인${check.memo ? ' · ' + esc(check.memo) : ''}</div></div>
         <button class="btn gray sm" onclick="A.checkForm('${date}')">고치기</button></div>`
-      : `<b>🌙 ${names}, ${isToday ? '오늘' : '이날'} 하루 어땠나요?</b>
-        <div class="sub">「평소대로」를 누르면 아직 안 적은 기록을 평소 루틴으로 채워요</div>
+      : `<b>🌙 ${names}, ${isToday ? '오늘' : '이날'} 하루 어땠나요?</b> ${Point.tag('check', '', date)}
+        <div class="sub">「평소대로」를 누르면 아직 안 적은 기록을 평소 루틴으로 채워요</div>${isToday ? Point.streakLine() : ''}
         <div class="f2" style="margin-top:10px"><button class="btn" onclick="A.checkSame('${date}', this)">평소대로예요</button><button class="btn ghost" onclick="A.checkForm('${date}')">달랐어요</button></div>`}</div>
-    ${p.routine ? '' : `<div class="hintbox row"><div class="grow">밥·산책 양을 한 번만 정해 두면 다음부터 숫자를 안 적어도 돼요.</div><button class="btn sm" onclick="A.routineForm()">루틴 정하기</button></div>`}`}
+    ${p.routine ? '' : `<div class="hintbox row"><div class="grow">밥·산책 양을 한 번만 정해 두면 다음부터 숫자를 안 적어도 돼요. ${Point.tag('routine')}</div><button class="btn sm" onclick="A.routineForm()">루틴 정하기</button></div>`}`}
   </div>`;
 }
 
@@ -491,7 +537,7 @@ async function pageHome(el) {
   const [sch, health, daily, weights, checks, sig] = await Promise.all([
     api('GET', 't/schedules'), api('GET', 't/health'),
     api('GET', `t/daily?pet_id=${p.id}&date=${today()}`), api('GET', `t/weights?pet_id=${p.id}`),
-    api('GET', `t/checks?pet_id=${p.id}&date=${today()}`), api('GET', `signals?pet_id=${p.id}&date=${today()}`)
+    api('GET', `t/checks?pet_id=${p.id}&date=${today()}`), api('GET', `signals?pet_id=${p.id}&date=${today()}`), Med.load()
   ]);
   if (p.id !== S.petId || S.tab !== 'home') return; // 불러오는 사이 다른 화면으로 옮겼다
   S.dailyCache = daily; S.checkCache = checks;
@@ -506,21 +552,24 @@ async function pageHome(el) {
         ${p.birthday ? `<span class="tag mint">${ageText(p.birthday)}</span>` : ''}
         ${p.gender ? `<span class="tag blue">${esc(p.gender)}${p.neutered === '했음' ? '·중성화' : ''}</span>` : ''}
         ${w ? `<span class="tag gray">⚖️ ${esc(w.kg)}kg</span>` : ''}
-      </div></div>
+      </div>${Deco.intro(p)}</div>
       <button class="btn gray sm" onclick="A.petForm(${p.id})">수정</button></div>
       ${p.vet_phone ? `<a class="btn ghost block" style="margin-top:12px;text-decoration:none" href="tel:${esc(p.vet_phone)}">📞 ${esc(p.vet_name || '동물병원')} 전화하기</a>` : ''}
       <button class="btn ghost block" style="margin-top:8px" onclick="A.shares()">🏥 병원에 보여주기</button>
+      <button class="btn ghost block" style="margin-top:8px" onclick="Deco.open('me')">🎨 꾸미기 · 옷 입혀 보기</button>
     </div>
+    ${Med.card(p)}
     ${dayCard(p, today(), daily, checks[0], `<h3>✏️ 오늘 기록 <button class="more" onclick="A.routineForm()">평소 루틴 ›</button></h3>`)}
     ${signalCard(sig, p, false)}
     <div class="card"><h3>📅 다가오는 일정 <button class="more" onclick="A.tab('schedule')">전체 ›</button></h3>
       ${due.length ? `<div class="list">${due.map(dueHtml).join('')}</div>` : `<div class="empty">2주 안에 예정된 일정이 없어요.<br><button class="btn ghost sm" style="margin-top:8px" onclick="A.schedForm()">＋ 일정 추가</button></div>`}
     </div>
+    ${Med.entry(p)}
     ${Meal.card()}
     ${geneCard(p, false)}
     ${Match.card()}
     <div class="card row" onclick="A.postForm()" style="cursor:pointer"><div style="font-size:30px">🏆</div>
-      <div class="grow"><b>${esc(p.name)} 자랑하기</b><div class="sub">다른 집사들에게 우리 아이를 자랑해 보세요</div></div><span class="muted">›</span></div>`;
+      <div class="grow"><b>${esc(p.name)} 자랑하기</b> ${Point.tag('post')}<div class="sub">다른 집사들에게 우리 아이를 자랑해 보세요</div></div><span class="muted">›</span></div>`;
 }
 
 /* ================= 페이지: 기록 ================= */
@@ -528,7 +577,7 @@ async function pageRecords(el) {
   const p = pet();
   if (!p) return needPet(el);
   const seg = `<div class="seg">${[['health', '🩺 건강'], ['daily', '📝 일상'], ['weight', '⚖️ 몸무게'], ['album', '📷 앨범']].map(([k, l]) =>
-    `<button class="${S.rec === k ? 'on' : ''}" onclick="A.goRec('${k}')">${l}</button>`).join('')}</div>`;
+    `<button class="${S.rec === k ? 'on' : ''}" onclick="A.goRec('${k}')">${l}${k === 'health' ? '' : Point.tag(k, 'dot')}</button>`).join('')}</div>`;
   const fn = { health: recHealth, daily: recDaily, weight: recWeight, album: recAlbum }[S.rec];
   const html = await fn(p);
   el.innerHTML = seg + html;
@@ -597,9 +646,9 @@ function chartSvg(pts) {
   const area = `${L},${H - B} ${line} ${x(pts.length - 1)},${H - B}`;
   const grid = [0, .5, 1].map(r => { const v = lo + (hi - lo) * r; return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#f0e6de"/><text x="${L - 4}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="#857a72">${v.toFixed(1)}</text>`; }).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">
-    <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff8a5b" stop-opacity=".3"/><stop offset="1" stop-color="#ff8a5b" stop-opacity="0"/></linearGradient></defs>
-    ${grid}<polygon points="${area}" fill="url(#g)"/><polyline points="${line}" fill="none" stroke="#ff8a5b" stroke-width="2.5" stroke-linejoin="round"/>
-    ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.kg)}" r="3.5" fill="#fff" stroke="#ff8a5b" stroke-width="2"/>`).join('')}
+    <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--p)" stop-opacity=".3"/><stop offset="1" stop-color="var(--p)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<polygon points="${area}" fill="url(#g)"/><polyline points="${line}" fill="none" stroke="var(--p)" stroke-width="2.5" stroke-linejoin="round"/>
+    ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.kg)}" r="3.5" fill="#fff" stroke="var(--p)" stroke-width="2"/>`).join('')}
     <text x="${L}" y="${H - 8}" font-size="10" fill="#857a72">${md(pts[0].date)}</text>
     <text x="${W - R}" y="${H - 8}" font-size="10" fill="#857a72" text-anchor="end">${md(pts[pts.length - 1].date)}</text></svg>`;
 }
@@ -610,29 +659,29 @@ async function recWeight(p) {
   const cur = list[0], prev = list[1];
   const diff = cur && prev ? (Number(cur.kg) - Number(prev.kg)) : null;
   return `
-    <div class="card"><div class="row"><div class="grow"><div class="sub">현재 몸무게</div>
+    <div class="card"><div class="row"><div class="grow"><div class="sub">현재 몸무게 ${Point.tag('weight')}</div>
       <div style="font-size:28px;font-weight:800">${cur ? esc(cur.kg) + '<span style="font-size:16px"> kg</span>' : '-'}</div></div>
       ${diff !== null ? `<span class="tag ${diff > 0 ? 'red' : diff < 0 ? 'blue' : 'gray'}">지난번보다 ${diff > 0 ? '+' : ''}${diff.toFixed(2)}kg</span>` : ''}</div>
       ${chartSvg(pts)}</div>
     <div class="card"><h3>📋 기록</h3>${list.length ? `<div class="list">${list.map(w =>
     `<div class="item" onclick="A.weightForm(${w.id})" style="cursor:pointer"><div class="ic">⚖️</div><div class="grow"><div class="t">${esc(w.kg)} kg</div>
       <div class="sub">${esc(w.date)}${w.memo ? ' · ' + esc(w.memo) : ''}</div></div></div>`).join('')}</div>` : '<div class="empty">＋ 버튼으로 몸무게를 기록해 보세요.</div>'}</div>
-    <button class="fab" onclick="A.weightForm()">＋</button>`;
+    <button class="fab" onclick="A.weightForm()" aria-label="몸무게 기록">＋${Point.tag('weight', 'left')}</button>`;
 }
 
 async function recAlbum(p) {
   S.album = await api('GET', `t/album?pet_id=${p.id}`);
-  return `<div class="card"><h3>📷 ${esc(p.name)}의 앨범·일기</h3>
+  return `<div class="card"><h3>📷 ${esc(p.name)}의 앨범·일기 ${Point.tag('album')}</h3>
     ${S.album.length ? `<div class="grid3">${S.album.map(a => `<div class="ph" onclick="A.viewAlbum(${a.id})" style="cursor:pointer">
       ${a.photo ? `<img src="${esc(a.photo)}" loading="lazy">` : esc((a.text || '').slice(0, 40))}</div>`).join('')}</div>`
       : '<div class="empty"><span class="big">📸</span>사진과 일기를 남겨 보세요.</div>'}</div>
-    <button class="fab" onclick="A.albumForm()">＋</button>`;
+    <button class="fab" onclick="A.albumForm()" aria-label="앨범 추가">＋${Point.tag('album', 'left')}</button>`;
 }
 
 /* ================= 페이지: 일정 ================= */
 async function pageSchedule(el) {
   if (!S.pets.length) return needPet(el);
-  const [sch, health] = await Promise.all([api('GET', 't/schedules'), api('GET', 't/health')]);
+  const [sch, health] = await Promise.all([api('GET', 't/schedules'), api('GET', 't/health'), Med.load()]);
   const pid = S.petId;
   S.schCache = sch;
   S.due = dueItems(sch, health);
@@ -644,8 +693,9 @@ async function pageSchedule(el) {
   el.innerHTML = `
     ${canNotify && Notification.permission !== 'granted' ? `<div class="card row"><div style="font-size:26px">🔔</div><div class="grow"><b>알림 켜기</b>
       <div class="sub">앱을 열어 두면 오늘 할 일과 정해진 시간에 알려 드려요.</div></div><button class="btn sm" onclick="A.askNotify()">켜기</button></div>` : ''}
+    ${Med.card(pet())}${Med.entry(pet())}
     ${sec('⚠️ 지난 일정 (아직 안 함)', over)}${sec('☀️ 오늘', tod)}${sec('📅 다가오는 일정', up)}
-    ${!due.length ? `<div class="card empty"><span class="big">📅</span>${esc(pet().name)}의 예정된 일정이 없어요.<br>접종·약·미용 일정을 등록해 보세요.<br>
+    ${!due.length ? `<div class="card empty"><span class="big">📅</span>${esc(pet().name)}의 예정된 일정이 없어요.<br>접종·미용 일정을 등록해 보세요.<br>
       <span class="sub">건강 기록에 「다음 예정일」을 넣으면 여기에 자동으로 나와요.</span></div>` : ''}
     ${done.length ? `<div class="card"><h3>✅ 완료한 일정</h3><div class="list">${done.map(s => `<div class="item done">
       <button class="chk on" onclick="A.undoSched(${s.id})">✓</button><div class="grow"><div class="t">${esc(s.title)}</div><div class="sub">${esc(s.date)}</div></div>
@@ -714,7 +764,7 @@ async function pageFeed(el) {
 }
 function drawFeed(el = $('#page')) {
   if (!el) return;
-  el.innerHTML = `<div class="card row"><div style="font-size:32px">🏆</div><div class="grow"><b>우리 아이 자랑하기</b>
+  el.innerHTML = `<div class="card row"><div style="font-size:32px">🏆</div><div class="grow"><b>우리 아이 자랑하기</b> ${Point.tag('post')}
       <div class="sub">앱을 쓰는 모든 집사들과 함께 보는 공간이에요</div></div><button class="btn sm" onclick="A.postForm()">글쓰기</button></div>
     ${S.feed.length ? S.feed.map(postHtml).join('') : '<div class="card empty"><span class="big">🐾</span>아직 자랑 글이 없어요. 첫 번째로 자랑해 보세요!</div>'}`;
 }
@@ -734,6 +784,8 @@ async function pageSettings(el) {
       <div class="sub">가족 구성원 (${S.me.members.length}명)</div>
       <div class="tags">${S.me.members.map(m => `<span class="tag ${m.id === S.me.user.id ? '' : 'mint'}">${esc(m.nickname)}</span>`).join('')}</div>
     </div>
+    <div class="card"><h3>💌 친구 초대하기 ${Point.tag('share')}</h3><div class="sub" style="margin-bottom:10px">다른 반려인에게 앱을 소개하고 포인트를 받아요. 함께 기록할 가족은 위의 가족 코드로 초대해 주세요.</div>
+      <button class="btn sm" onclick="Point.invite()">초대장 보내기</button></div>
     <div class="card"><h3>🐾 반려동물</h3><div class="list">${S.pets.map(p => `<div class="item" onclick="A.petForm(${p.id})" style="cursor:pointer">${av(p, 'md')}
       <div class="grow"><div class="t">${esc(p.name)}</div><div class="sub">${esc(p.breed || (p.species === 'cat' ? '고양이' : '강아지'))}${p.birthday ? ' · ' + ageText(p.birthday) : ''}</div></div><span class="muted">›</span></div>`).join('')}</div>
       <button class="btn ghost block" style="margin-top:8px" onclick="A.petForm()">＋ 반려동물 추가</button></div>
@@ -741,8 +793,9 @@ async function pageSettings(el) {
       ${'Notification' in window && Notification.permission !== 'granted' ? '<button class="btn sm" onclick="A.askNotify()">알림 켜기</button>' : ''}</div>
     <div class="card"><h3>🔑 다른 가족에 참여하기</h3><div class="sub" style="margin-bottom:8px">이미 가입했는데 가족과 합치고 싶다면 가족의 코드를 넣으세요. (지금 가족의 기록은 그대로 남아요)</div>
       <div class="row"><input id="joincode" placeholder="가족 코드 6자리" style="flex:1;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)"><button class="btn sm" onclick="A.joinFamily()">참여</button></div></div>
-    <div id="supabox"></div>`;
+    <div id="aibox"></div><div id="supabox"></div>`;
   mountGoogle();
+  Tryon.card();
   try {
     const s = S.supa = await api('GET', 'supabase'), box = $('#supabox');
     if (box && s.owner) box.innerHTML = `<div class="card"><h3>🗄️ 데이터 저장소</h3>${s.connected
@@ -773,6 +826,7 @@ async function notifyCheck(first) {
         new Notification('⏰ ' + x.title, { body: `${petById(x.pet_id)?.name || ''} · 지금 할 시간이에요` });
       }
     }
+    await Med.notify();
   } catch (e) { }
 }
 setInterval(() => notifyCheck(false), 30000);
@@ -790,11 +844,11 @@ const A = {
   },
   joinMode(m) {
     const keep = {}; const f = $('#authf');
-    if (f) ['nickname', 'username', 'password'].forEach(k => f.elements[k] && (keep[k] = f.elements[k].value));
+    if (f) ['nickname', 'username', 'password', 'invite'].forEach(k => f.elements[k] && (keep[k] = f.elements[k].value));
     S.joinMode = m; renderAuth();
     const g = $('#authf'); Object.entries(keep).forEach(([k, v]) => g.elements[k] && (g.elements[k].value = v));
   },
-  async logout() { try { await api('POST', 'logout'); } catch (e) { } saveToken(null); Match.forget(); Meal.forget(); S.me = null; S.tab = 'home'; renderAuth(); },
+  async logout() { try { await api('POST', 'logout'); } catch (e) { } saveToken(null); Match.forget(); Meal.forget(); Med.forget(); Deco.forget(); Point.forget(); S.me = null; S.tab = 'home'; renderAuth(); },
   tab(t) { S.tab = t; render(); window.scrollTo(0, 0); },
   selPet(id) { if (!S.with.has(id)) S.with.clear(); else S.with.add(S.petId); S.petId = id; hideSnack(); render(); },
   goRec(k) { S.rec = k; S.tab = 'records'; render(); },
@@ -844,10 +898,15 @@ const A = {
   },
 
   /* 병원에 보여주기 */
-  async shares() {
+  async shares() { // 공유 중이면 QR 부터 보여 준다
     const p = pet(); if (!p) return;
     try { S.shares = await api('GET', `shares?pet_id=${p.id}`); } catch (e) { return toast(e.message); }
-    if (!S.shares.length) return A.shareForm();
+    const on = S.shares.find(s => s.active);
+    if (on) A.shareQr(on.id); else A.shareForm();
+  },
+  async shareList() {
+    const p = pet(); if (!p) return;
+    try { S.shares = await api('GET', `shares?pet_id=${p.id}`); } catch (e) { return toast(e.message); }
     const on = S.shares.filter(s => s.active), off = S.shares.filter(s => !s.active);
     const row = s => `<div class="item" style="align-items:flex-start"><div class="grow">
         <div class="t">${s.active ? stamp(s.expires) + '까지' : s.revoked ? '직접 끊음' : '기간 끝남'}</div>
@@ -855,7 +914,7 @@ const A = {
         <div class="sub">${stamp(s.created)}${s.by_name ? ' · ' + esc(s.by_name) : ''}</div>
         ${s.views ? `<details class="sub"><summary style="cursor:pointer;color:var(--text)">👁 ${s.views}번 열람 · 마지막 ${stamp(s.seen[0])}</summary>${s.seen.map(stamp).join('<br>')}${s.views > s.seen.length ? '<br>…' : ''}</details>` : '<div class="sub">👁 아직 열어 보지 않았어요</div>'}</div>
       ${s.active ? `<div style="display:grid;gap:6px"><button class="btn sm" onclick="A.shareQr(${s.id})">QR 보기</button><button class="btn red sm" onclick="A.shareStop(${s.id})">끊기</button></div>` : ''}</div>`;
-    sheet(`<h2>🏥 병원에 보여주기<button type="button" data-x>✕</button></h2>
+    sheet(`<h2>🏥 공유 목록<button type="button" data-x>✕</button></h2>
       <div class="f"><label>지금 공유 중</label>${on.length ? `<div class="list">${on.map(row).join('')}</div>` : '<div class="empty">공유 중인 링크가 없어요.</div>'}</div>
       <button class="btn block" onclick="A.shareForm()">＋ 새 QR 만들기</button>
       ${off.length ? `<div class="f" style="margin-top:16px"><label>끝난 공유</label><div class="list">${off.map(row).join('')}</div></div>` : ''}`);
@@ -868,10 +927,18 @@ const A = {
       `<label class="cb" style="color:var(--text);padding:6px 0;margin:0"><input type="checkbox" name="items" value="${k}" ${k === 'daily' ? '' : 'checked'}> ${l}</label>`).join('')}
         <div class="hint">이름·사진·품종·생일·성별은 함께 보여요. 가족 정보, 지출, 앨범, 반려동물 메모는 보이지 않아요.</div></div>
       <div class="f"><label>기간</label><select name="hours">${SHARE_HOURS.map(([h, l]) => `<option value="${h}" ${h === 24 ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <button class="btn block" type="submit">QR 만들기</button></form>`, el => {
-      const f = el.querySelector('form'), btn = f.querySelector('[type=submit]');
+      <button class="btn ghost block" type="button" data-pv style="margin-bottom:8px">👀 병원 화면 미리보기</button>
+      <button class="btn block" type="submit">QR 만들기</button></form>
+      ${(S.shares || []).some(s => s.pet_id === p.id) ? '<button class="btn gray block" style="margin-top:8px" onclick="A.shareList()">공유 목록·열람 기록</button>' : ''}`, el => {
+      const f = el.querySelector('form'), btn = f.querySelector('[type=submit]'), pv = f.querySelector('[data-pv]');
+      pv.onclick = async () => {
+        const fd = new FormData(f); pv.disabled = true;
+        await sharePreview(p.id, fd.getAll('items'), Date.now() / 1000 + fd.get('hours') * 3600, 'QR 만들기', () => f.requestSubmit());
+        pv.disabled = false;
+      };
       f.onsubmit = async e => {
         e.preventDefault();
+        if (btn.disabled) return;
         const fd = new FormData(f); btn.disabled = true;
         try {
           const r = await api('POST', 'shares', { pet_id: p.id, items: fd.getAll('items'), hours: Number(fd.get('hours')) });
@@ -887,11 +954,16 @@ const A = {
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
     sheet(`<h2>병원에서 이 QR을 찍어 주세요<button type="button" data-x>✕</button></h2>
       <div id="qrbox" style="max-width:260px;margin:0 auto">${qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true })}</div>
-      <div class="sub" style="text-align:center;margin:8px 0 14px">${stamp(s.expires)}까지 볼 수 있어요</div>
-      ${location.hostname.startsWith('gf-pv-') ? '<div class="tag red" style="display:block;border-radius:12px;padding:10px;margin-bottom:12px;line-height:1.5">지금은 나만 열 수 있는 미리보기 주소예요. 병원에서 열려면 도메인을 연결하거나 배포한 주소에서 QR을 만들어 주세요.</div>' : ''}
+      <div class="sub" style="text-align:center;margin:8px 0 14px;line-height:1.6"><b style="color:var(--text)">${esc((petById(s.pet_id) || {}).name)}</b> · ${stamp(s.expires)}까지<br>${SHARE_ITEMS.filter(([k]) => s.items.includes(k)).map(([, l]) => esc(l.split(' (')[0])).join(', ')}</div>
+      ${location.hostname.startsWith('gf-pv-') ? '<div class="tag red" style="display:block;border-radius:12px;padding:10px;margin-bottom:12px;line-height:1.5">지금은 나만 열 수 있는 미리보기 주소예요. 병원에서는 열리지 않아요. 다른 휴대폰으로 찍어 보려면 체험판(${esc(new URL(SITE).host)})에서 QR을 만들어 주세요. 체험판 QR은 샘플 기록을 보여 줘요.</div>' : ''}
+      <button class="btn block" style="margin-bottom:12px" onclick="A.sharePreview(${s.id})">👀 병원 화면 미리보기</button>
       <div class="f"><input id="shareurl" readonly value="${esc(url)}" onfocus="this.select()"></div>
-      <div class="f2"><button class="btn ghost" onclick="A.shareCopy()">링크 복사</button><a class="btn ghost" style="text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener">미리보기</a></div>
-      <button class="btn gray block" style="margin-top:10px" onclick="A.shares()">공유 목록·열람 기록</button>`);
+      <div class="f2"><button class="btn ghost" onclick="A.shareCopy()">링크 복사</button><button class="btn ghost" onclick="A.shareForm()">새 QR 만들기</button></div>
+      <button class="btn gray block" style="margin-top:10px" onclick="A.shareList()">공유 목록·열람 기록</button>`);
+  },
+  sharePreview(id) {
+    const s = S.shares.find(x => x.id === id); if (!s) return;
+    return sharePreview(s.pet_id, s.items, s.expires, 'QR 보기');
   },
   async shareCopy() {
     const t = $('#shareurl');
@@ -900,7 +972,7 @@ const A = {
   },
   async shareStop(id) {
     if (!confirm('이 공유를 끊을까요? 병원에서 더 이상 열 수 없어요.')) return;
-    try { await api('DELETE', `shares/${id}`); toast('공유를 끊었어요'); A.shares(); } catch (e) { toast(e.message); }
+    try { await api('DELETE', `shares/${id}`); toast('공유를 끊었어요'); A.shareList(); } catch (e) { toast(e.message); }
   },
 
   /* 건강 */
@@ -1134,11 +1206,12 @@ const A = {
     const a = S.album.find(x => x.id === id); if (!a) return;
     const v = document.createElement('div'); v.className = 'viewer';
     v.innerHTML = `${a.photo ? `<img src="${esc(a.photo)}">` : ''}<div class="vt"><b>${esc(a.date || '')}</b><br>${esc(a.text || '')}</div>
-      <div class="va"><button class="btn sm" data-a="post">🏆 자랑하기</button><button class="btn gray sm" data-a="edit">수정</button><button class="btn gray sm" data-a="close">닫기</button></div>`;
+      <div class="va">${a.photo ? '<button class="btn sm" data-a="deco">🎨 꾸미기</button>' : ''}<button class="btn sm" data-a="post">🏆 자랑하기 ${Point.tag('post', 'left')}</button><button class="btn gray sm" data-a="edit">수정</button><button class="btn gray sm" data-a="close">닫기</button></div>`;
     v.onclick = e => {
       const act = e.target.dataset.a;
       if (e.target === v || act === 'close') v.remove();
       if (act === 'edit') { v.remove(); A.albumForm(id); }
+      if (act === 'deco') { v.remove(); Deco.open('photo', a.photo); }
       if (act === 'post') { v.remove(); A.postForm({ photo: a.photo, text: a.text }); }
     };
     document.body.appendChild(v);

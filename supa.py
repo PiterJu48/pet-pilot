@@ -151,7 +151,7 @@ def _error(status, data):
     text = data.decode("utf-8", "replace")[:500]
     if status in (401, 403):
         msg = "Supabase 비밀 키가 맞지 않아요"
-    elif "PGRST202" in text or "PGRST205" in text or "42P01" in text:
+    elif "PGRST202" in text or "PGRST205" in text or "42P01" in text or "42703" in text:
         msg = "Supabase에 필요한 표가 없어요. 앱에서 SQL을 새로 복사해 실행해 주세요"
     elif status == 540 or "paused" in text.lower():
         msg = "Supabase 프로젝트가 멈춰 있어요. Supabase 대시보드에서 다시 켜 주세요"

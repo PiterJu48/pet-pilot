@@ -1,5 +1,6 @@
 'use strict';
-/* 병원이 보는 읽기 전용 화면. 주소의 # 뒤에 있는 열쇠로 기록을 받아 온다. */
+/* 병원이 보는 읽기 전용 화면. 주소의 # 뒤에 있는 열쇠로 기록을 받아 온다.
+   보호자 앱의 미리보기도 같은 그림(shareHtml)을 써서 병원 화면과 어긋나지 않게 한다. */
 (() => {
   const app = document.getElementById('app');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,11 +20,11 @@
     ${subs.filter(Boolean).map(x => `<div class="sub" style="white-space:pre-wrap">${esc(x)}</div>`).join('')}</div>${right}</div>`;
   const stop = msg => { app.innerHTML = `<div class="page" style="padding-top:40px"><div class="card empty"><span class="big">🔒</span>${esc(msg)}</div></div>`; };
 
-  function draw(d) {
+  function html(d) {
     const p = d.pet, has = k => d.items.includes(k);
     const info = [['생일', p.birthday && `${p.birthday} (${age(p.birthday)})`], ['성별', [p.gender, p.neutered && `중성화 ${p.neutered}`].filter(Boolean).join(' · ')]];
     if (has('reg_no')) info.push(['동물등록번호', p.reg_no]);
-    app.innerHTML = `<div class="top"><div class="top-row"><div class="logo">🐾 건강 기록</div><span class="tag gray">읽기 전용</span></div></div>
+    return `<div class="top"><div class="top-row"><div class="logo">🐾 건강 기록</div><span class="tag gray">읽기 전용</span></div></div>
       <div class="page">
       ${d.preview ? '<div class="card sub">👀 우리 가족이 보는 미리보기예요. 열람 기록에는 남지 않아요.</div>' : ''}
       <div class="card"><div class="hero"><div class="av lg">${p.photo ? `<img src="${esc(p.photo)}" alt="">` : p.species === 'cat' ? '🐱' : '🐶'}</div>
@@ -32,6 +33,7 @@
       ${has('caution') ? `<div class="card" style="border-left:4px solid var(--red)"><h3>⚠️ 진료 전 확인</h3>
         <div class="sub">알레르기</div><div style="white-space:pre-wrap;margin-bottom:10px">${esc(p.allergies || '적어 둔 내용 없음')}</div>
         <div class="sub">앓는 병·주의할 점</div><div style="white-space:pre-wrap">${esc(p.diseases || '적어 둔 내용 없음')}</div></div>` : ''}
+      ${has('meds') ? card('💊 먹는 약', d.meds, m => medRow(m, d.doses), '적어 둔 약이 없어요') : ''}
       ${has('signals') ? card('🩺 건강 신호 <span class="more">앱이 기록에서 찾은 변화</span>', d.signals.signals,
         x => item(x.icon, `${esc(x.title)} <span class="tag ${TAG[x.level][0]}">${TAG[x.level][1]}</span>`, [x.why]),
         `${d.signals.known < 3 ? '살펴볼 기록이 부족해요' : '눈에 띄는 변화가 없어요'} (최근 14일 중 ${d.signals.known}일 기록)`)
@@ -54,6 +56,23 @@
       <div class="sub" style="text-align:center;line-height:1.6">보호자가 직접 적은 기록이며 병원의 공식 진료기록이 아니에요.<br>${when(d.expires)}까지 볼 수 있어요.</div></div>`;
   }
 
+  /* 최근 14일 동안 줘야 했던 횟수. 기록을 시작하기 전과 아직 시간이 안 된 칸은 빼고 센다 */
+  function medRow(m, doses) {
+    const ts = (m.times || '').split(',').filter(Boolean), mine = doses.filter(x => x.med_id === m.id), pad = n => String(n).padStart(2, '0'), now = new Date();
+    const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, clock = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    let none = 0;
+    for (let i = 0; i < 14 && !m.stopped; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), k = key(d);
+      if (k < m.start_date || k < m.since || (m.end_date && k > m.end_date) || Math.round((d - new Date(m.start_date + 'T00:00:00')) / 86400000) % m.every_days) continue;
+      ts.forEach((t, s) => { if ((i || t <= clock) && !mine.some(x => x.date === k && x.slot === String(s))) none++; });
+    }
+    const given = mine.filter(x => x.status === 'given'), skip = mine.filter(x => x.status === 'skip');
+    const per = `한 번에 ${m.per}${m.unit}`, when = ts.length ? `${m.every_days > 1 ? m.every_days + '일마다' : '매일'} ${ts.join(', ')}` : '필요할 때만';
+    return item('💊', esc(m.name) + (m.stopped ? ' <span class="tag gray">그만 먹임</span>' : ''), [`${per} · ${when}`, `${m.start_date}부터${m.end_date ? ` ${m.end_date}까지` : ''}`,
+      `최근 14일: 먹임 ${given.length}번 · 건너뜀 ${skip.length}번${none ? ` · 기록 없음 ${none}번` : ''}`, given[0] && `마지막으로 먹인 때 ${given[0].given}`,
+      ...skip.map(x => `건너뜀 ${x.date} ${x.due}${x.memo ? ` (${x.memo})` : ''}`), m.memo]);
+  }
+
   async function load() {
     const token = location.hash.slice(1);
     if (!token) return stop('공유 링크를 찾을 수 없어요. QR을 다시 찍어 주세요');
@@ -61,11 +80,13 @@
       const r = await fetch('api/share-view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
       const d = await r.json();
       if (!r.ok) return stop(d.error);
-      draw(d);
+      app.innerHTML = html(d);
       // 열어 둔 화면도 기간이 끝나면 닫는다
       setTimeout(() => stop('공유 기간이 끝났어요. 보호자에게 새 QR을 요청해 주세요'), Math.max(0, d.expires * 1000 - Date.now()));
     } catch (e) { stop('불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요'); }
   }
+  window.shareHtml = html;
+  if (!document.body.hasAttribute('data-share')) return; // 보호자 앱에서는 그림만 빌려준다
   window.addEventListener('hashchange', () => location.reload());
   load();
 })();

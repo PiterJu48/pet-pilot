@@ -185,7 +185,7 @@
         <div class="seg">${[[1, '하루치'], [3, '3일치'], [7, '7일치']].map(([d, l]) => `<button class="${M.days === d ? 'on' : ''}" aria-pressed="${M.days === d}" data-a="days" data-v="${d}">${l}</button>`).join('')}</div>
         <div class="sub">소금 없이 <b>익혀서 물기를 뺀 뒤</b> 잰 무게예요. ＋−를 눌러도 하루 열량은 그대로이고 비율만 바뀌어요.</div>
         <div class="list">${order.map(line).join('')}${M.shell ? `<div class="item"><div class="grow"><div class="t">${shellName()}</div><div class="sub">칼슘 38% 제품 기준 · 인의 양에 맞춰 자동 계산</div></div><b class="meal-g">${(r.shellG * M.days).toFixed(1)}g</b></div>` : ''}</div>
-        <div class="f2" style="margin-top:12px"><button class="btn ghost" data-a="copy">재료표 복사</button><button class="btn" data-a="log">오늘 밥으로 기록</button></div></div>
+        <div class="f2" style="margin-top:12px"><button class="btn ghost" data-a="copy">재료표 복사</button><button class="btn" data-a="log"><span>오늘 밥으로 기록</span> ${Point.tag('daily', 'left')}</button></div></div>
       ${warn.length ? `<div class="card m-prep" style="margin-top:0"><b>바꿔야 할 점</b><ul class="m-ul no" style="margin-top:6px">${warn.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
       <div class="card"><h3>🔬 영양 확인</h3>
         <div class="meal-verdict"><b>${low.length ? `${r.rows.length}가지 중 ${low.length}가지가 모자라요` : `계산한 ${r.rows.length}가지는 최소 기준을 채웠어요`}</b>
