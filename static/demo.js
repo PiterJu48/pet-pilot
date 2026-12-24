@@ -1,6 +1,6 @@
 'use strict';
 /* 체험: 기록을 이 브라우저에만 두고, api/ 요청마다 함께 보내 결과를 받는다. 서버에는 저장하지 않는다.
-   - 체험판 주소: 늘 켜져 있다
+   - 체험판 주소: 늘 켜져 있다. 회원가입·로그인도 되지만 계정이 이 브라우저 안에만 있다
    - 실제 서비스(data-optional): 소개 화면의 「가입 없이 체험하기」를 눌러야 켜지고, 끄면 회원 화면으로 돌아간다.
      회원의 로그인 열쇠(pet_token)를 건드리지 않게 체험 열쇠는 pet_demo_token 에 따로 둔다 */
 (() => {
@@ -54,7 +54,7 @@
     const r = await real('api/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
     let d = {};
     try { d = await r.json(); } catch (e) { }
-    if (keep && r.ok && d.state) write(KEY, { made: (read(KEY) || {}).made || Date.now(), state: d.state });
+    if (keep && r.ok && d.state) write(KEY, { made: req.path !== 'signup' && (read(KEY) || {}).made || Date.now(), state: d.state });
     return [r.status, show(d.data || { error: '잠시 뒤 다시 해 주세요' })];
   }
 
@@ -90,16 +90,24 @@
   bar.innerHTML = '<div style="flex:1;min-width:0"></div>';
   const note = t => { bar.firstChild.textContent = t; };
   note(sharePage ? '체험판 · 병원에서 보게 될 화면이에요.' : optional ? '체험 중 · 적은 내용은 이 브라우저에만 저장돼요.' : '체험판 · 적은 내용은 이 브라우저에만 최대 100일 저장돼요. 실제 개인정보는 넣지 마세요.');
+  const hasAccount = () => (((read(KEY) || {}).state || {}).users || []).some(u => u.pw && u.pw !== '-'); // 샘플 계정은 비밀번호가 없다
+  function reset() {
+    if (!confirm(hasAccount() ? '이 브라우저에서 가입한 계정과 적은 기록이 모두 지워지고 되돌릴 수 없어요. 지울까요?' : '적은 내용을 지우고 샘플 상태로 되돌릴까요?')) return;
+    clear(); location.reload();
+  }
   if (!sharePage) {
     const btn = (text, bg, f) => {
       const b = document.createElement('button');
       b.textContent = text; b.onclick = f;
       b.style.cssText = `flex:none;padding:7px 11px;border-radius:10px;background:${bg};color:#fff;font-size:12.5px;font-weight:700`;
-      bar.appendChild(b);
+      bar.appendChild(b); return b;
     };
-    btn('처음부터', 'rgba(255,255,255,.18)', () => { if (confirm('적은 내용을 지우고 샘플 상태로 되돌릴까요?')) { clear(); location.reload(); } });
-    if (optional) btn('회원가입', '#c2502a', () => leave('signup'));
+    btn('처음부터', 'rgba(255,255,255,.18)', reset);
+    btn('회원가입', '#c2502a', () => optional ? leave('signup') : A.logout('signup'));
   }
+
+  /* 체험판 주소: 샘플로 둘러보는 중일 때만 단추를 보여 준다 */
+  function who(sample) { if (!optional) bar.querySelectorAll('button').forEach(b => { b.style.display = sample ? '' : 'none'; }); }
 
   /* 켜기·끄기 */
   const q = new URLSearchParams(location.search);
@@ -116,7 +124,7 @@
     to.set('auth', mode || 'intro');
     location.replace(location.pathname + '?' + to);
   }
-  const Try = window.Try = { on: false, optional, key: TKEY, start, leave, forget() { if (canStore) localStorage.removeItem(FLAG); } };
+  const Try = window.Try = { on: false, optional, key: TKEY, start, leave, reset, who, forget() { if (canStore) localStorage.removeItem(FLAG); } };
   // 실제 서비스에서 병원 화면은 체험 QR(?try)일 때만, 앱은 체험하던 사람이 초대·가입 주소로 온 것이 아닐 때만 저절로 켠다
   if (!optional || (sharePage ? q.has('try') : canStore && localStorage.getItem(FLAG) && !q.has('invite') && !q.has('auth'))) on();
 })();

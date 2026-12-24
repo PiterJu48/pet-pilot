@@ -1,6 +1,5 @@
 'use strict';
-/* 앱 소개 화면. 로그인하지 않은 사람이 처음 보는 화면이고, 체험판 주소에서는 처음 한 번만 나온다.
-   실제 서비스에서는 회원가입·로그인과 「가입 없이 체험하기」를 함께 보여 준다.
+/* 앱 소개 화면. 로그인하지 않은 사람이 처음 보는 화면이고, 회원가입·로그인과 「가입 없이 체험하기」를 함께 보여 준다.
    $·esc·S·boot·renderAuth·Deco·Match 등은 app.js 쪽의 것을 쓴다. */
 (() => {
   const KEY = 'pet_intro';
@@ -33,17 +32,17 @@
         <div class="list">${more.map(([e, t, d]) => `<div class="item"><div class="ic">${e}</div><div class="grow"><div class="t">${t}</div><div class="sub">${d}</div></div></div>`).join('')}</div></section>
       <section><h2>아직 키우기 전이라면</h2>${Match.card()}</section>
     </main>
-    <div class="in-cta"><div>${demo
-      ? '<button class="btn block" onclick="Intro.start()">바로 체험하기</button><p>가입 없이 샘플 기록으로 둘러봐요</p>'
-      : '<button class="btn block" onclick="Intro.auth(\'signup\')">회원가입하고 시작하기</button><div class="in-two"><button class="in-login" onclick="Intro.auth(\'login\')"><b>로그인</b></button>' + (window.Try ? '<button class="in-login" onclick="Intro.start()"><b>가입 없이 체험하기</b></button>' : '') + '</div>'}</div></div>`;
+    <div class="in-cta"><div><button class="btn block" onclick="Intro.auth('signup')">회원가입하고 시작하기</button>
+      <div class="in-two"><button class="in-login" onclick="Intro.auth('login')"><b>로그인</b></button>${window.Try ? '<button class="in-login" onclick="Intro.start()"><b>가입 없이 체험하기</b></button>' : ''}</div></div></div>`;
     window.scrollTo(0, 0);
   }
 
   /* 체험판: 한 번 본 뒤에는 바로 홈으로 */
+  function done() { seen = true; try { localStorage.setItem(KEY, '1'); } catch (e) { } }
   function start() {
-    seen = true; try { localStorage.setItem(KEY, '1'); } catch (e) { }
+    done();
     if (window.Try && Try.optional) { TOKEN = Try.start(); S.gid = undefined; }
-    else if (!TOKEN) saveToken('demo'); // 체험판에서 로그아웃한 뒤 다시 들어올 때
+    else saveToken('demo'); // 체험판: 샘플 계정으로 들어간다
     boot(); window.scrollTo(0, 0);
   }
   /* 로그인·가입으로 이동. 휴대폰 뒤로 가기로 소개에 돌아올 수 있다 */
@@ -60,5 +59,5 @@
     if (onAuth() && !shown) { if (S.authMode === 'google') S.authMode = 'login'; renderAuth(); }
     else if (!onAuth() && shown) render();
   });
-  window.Intro = { render, start, auth, back, onAuth, needed: () => tryOnly() && !seen };
+  window.Intro = { render, start, auth, back, onAuth, done, needed: () => tryOnly() && !seen };
 })();
