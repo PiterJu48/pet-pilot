@@ -11,11 +11,15 @@ const diffDays = s => Math.round((new Date(s + 'T00:00:00') - new Date(today() +
 const won = n => (Number(n) || 0).toLocaleString('ko-KR') + '원';
 const md = s => s ? `${s.slice(0, 4) !== today().slice(0, 4) ? s.slice(0, 4) + '년 ' : ''}${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일` : '';
 
+/* 체험 중(demo.js)에는 열쇠를 따로 두어 회원 로그인과 섞이지 않게 한다 */
+const trying = () => !!(window.Try && Try.on), tryOnly = () => trying() && !Try.optional; // tryOnly: 가입할 수 없는 체험판 주소
+const tokenKey = () => trying() ? Try.key : 'pet_token';
 let TOKEN = null;
-try { TOKEN = localStorage.getItem('pet_token'); } catch (e) { /* 저장소를 못 쓰는 환경 */ }
+try { TOKEN = localStorage.getItem(tokenKey()); } catch (e) { /* 저장소를 못 쓰는 환경 */ }
 function saveToken(t) {
   TOKEN = t;
-  try { t ? localStorage.setItem('pet_token', t) : localStorage.removeItem('pet_token'); } catch (e) { }
+  try { t ? localStorage.setItem(tokenKey(), t) : localStorage.removeItem(tokenKey()); } catch (e) { }
+  if (t && window.Try && !Try.on) Try.forget(); // 로그인했으면 다음부터 체험으로 열지 않는다
 }
 
 async function api(method, path, body) {
@@ -285,19 +289,24 @@ const SITE = 'https://pet-pilot-five.vercel.app/';
 /* 친구 초대 링크(?invite=코드). 가입할 때까지 들고 있다가 주소에서 지운다 */
 S.invite = (new URLSearchParams(location.search).get('invite') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12).toUpperCase();
 if (S.invite) S.authMode = 'signup';
-function dropInvite() {
-  S.invite = '';
-  const q = new URLSearchParams(location.search); if (!q.has('invite')) return;
-  q.delete('invite');
+function dropInvite() { S.invite = ''; dropQuery('invite'); }
+function dropQuery(k) {
+  const q = new URLSearchParams(location.search); if (!q.has(k)) return;
+  q.delete(k);
   try { history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash); } catch (e) { }
 }
+/* 체험을 끝내고 온 주소(?auth=signup). 한 번 쓰고 지운다 */
+let goAuth = new URLSearchParams(location.search).get('auth');
+dropQuery('auth');
 async function boot() {
   if (S.gid === undefined) { try { S.gid = (await api('GET', 'config')).google_client_id || ''; } catch (e) { } }
   const had = S.me; // 쓰던 중에 로그인이 풀렸으면 소개를 건너뛴다
   try { S.me = await api('GET', 'me'); } catch (e) { S.me = null; }
+  const to = goAuth; goAuth = null;
+  if (!S.me && (to === 'signup' || to === 'login')) return Intro.auth(to);
   if (!S.me) return had || Intro.onAuth() ? renderAuth() : Intro.render();
   if (Intro.needed()) return Intro.render();
-  if (S.invite) { dropInvite(); toast('이미 가입한 계정이에요. 초대 포인트는 처음 가입할 때만 드려요'); }
+  if (S.invite && !trying()) { dropInvite(); toast('이미 가입한 계정이에요. 초대 포인트는 처음 가입할 때만 드려요'); }
   await loadPets();
   render();
   Point.load().catch(() => { }); // 포인트를 못 읽어도 앱은 그대로 쓴다
@@ -343,6 +352,7 @@ async function onGoogle(r) {
 }
 
 function renderAuth() {
+  if (trying() && Try.optional) return Try.leave(S.authMode === 'login' ? 'login' : 'signup'); // 체험 안에서 가입하면 진짜 계정이 아니다
   Deco.theme(null);
   const login = S.authMode === 'login', goog = S.authMode === 'google';
   $('#app').innerHTML = `<div class="auth"><button class="in-back" onclick="Intro.back()">‹ 앱 소개</button>
@@ -361,7 +371,7 @@ function renderAuth() {
       ${S.joinMode === 'create'
         ? `<div class="f"><label>가족 이름</label><input name="family_name" placeholder="예) 초코네 가족"></div>`
         : `<div class="f"><label>가족 코드 (6자리)</label><input name="code" autocapitalize="characters" placeholder="가족에게 받은 코드"><div class="hint">먼저 가입한 가족의 「설정」 화면에서 코드를 볼 수 있어요.</div></div>`}
-      ${$('#demo-bar') ? '' : `<div class="f"><label>친구 초대 코드 (선택)</label><input name="invite" autocapitalize="characters" autocomplete="off" maxlength="12" placeholder="없으면 비워 두세요" value="${esc(S.invite)}">
+      ${tryOnly() ? '' : `<div class="f"><label>친구 초대 코드 (선택)</label><input name="invite" autocapitalize="characters" autocomplete="off" maxlength="12" placeholder="없으면 비워 두세요" value="${esc(S.invite)}">
         ${S.invite ? '<div class="hint">💌 친구 초대로 오셨네요! 가입하면 초대 포인트를 드려요.</div>' : ''}</div>`}`}
       <button class="btn block" type="submit">${login ? '로그인' : '가입하고 시작하기'}</button>
     </form></div>
@@ -774,15 +784,16 @@ function drawFeed(el = $('#page')) {
 /* ================= 페이지: 설정 ================= */
 async function pageSettings(el) {
   S.me = await api('GET', 'me');
-  const f = S.me.family || {};
+  const f = S.me.family || {}, tr = trying() && Try.optional;
   el.innerHTML = `
-    <div class="card row"><div class="av md">🙂</div><div class="grow"><b>${esc(S.me.user.nickname)}</b><div class="sub">${S.me.user.has_pw ? '@' + esc(S.me.user.username) : esc(S.me.user.google_email || '구글 계정')}</div></div>
-      <button class="btn gray sm" onclick="A.logout()">로그아웃</button></div>
-    <div class="card"><h3>Google 계정</h3>${S.me.user.google ? `<div class="sub">연결됨 · ${esc(S.me.user.google_email || '')}</div>`
-      : '<div class="sub" style="margin-bottom:10px">연결해 두면 비밀번호 없이 구글로 로그인할 수 있어요.</div><div id="gbtn" class="gbtn"></div>'}</div>
+    <div class="card row"><div class="av md">🙂</div><div class="grow"><b>${esc(S.me.user.nickname)}</b><div class="sub">${tr ? '샘플 계정으로 체험 중' : S.me.user.has_pw ? '@' + esc(S.me.user.username) : esc(S.me.user.google_email || '구글 계정')}</div></div>
+      <button class="btn gray sm" onclick="A.logout()">${tr ? '체험 끝내기' : '로그아웃'}</button></div>
+    ${tr ? `<div class="card"><h3>내 아이 기록을 시작해 보세요</h3><div class="sub" style="margin-bottom:10px;line-height:1.6">가입하면 다른 휴대폰에서도 보고, 가족과 함께 기록할 수 있어요. 체험에서 적은 내용은 새 계정으로 옮겨지지 않아요.</div>
+      <button class="btn block" onclick="Try.leave('signup')">회원가입하기</button></div>` : `<div class="card"><h3>Google 계정</h3>${S.me.user.google ? `<div class="sub">연결됨 · ${esc(S.me.user.google_email || '')}</div>`
+      : '<div class="sub" style="margin-bottom:10px">연결해 두면 비밀번호 없이 구글로 로그인할 수 있어요.</div><div id="gbtn" class="gbtn"></div>'}</div>`}
     <div class="card"><h3>👨‍👩‍👧 ${esc(f.name || '우리 가족')} <button class="more" onclick="A.familyName()">이름 바꾸기 ›</button></h3>
-      <div class="sub">가족 초대 코드</div><div class="row"><div class="code grow">${esc(f.code || '')}</div><button class="btn ghost sm" onclick="A.copyCode()">복사</button></div>
-      <div class="sub" style="margin:6px 0 12px">가족이 회원가입할 때 「가족 코드로 참여」를 고르고 이 코드를 넣으면, 같은 반려동물 기록을 함께 보고 쓸 수 있어요.</div>
+      ${tr ? '<div class="sub" style="margin-bottom:12px">가입하면 가족 초대 코드가 나와요. 그 코드로 가족이 같은 기록을 함께 보고 쓸 수 있어요.</div>' : `<div class="sub">가족 초대 코드</div><div class="row"><div class="code grow">${esc(f.code || '')}</div><button class="btn ghost sm" onclick="A.copyCode()">복사</button></div>
+      <div class="sub" style="margin:6px 0 12px">가족이 회원가입할 때 「가족 코드로 참여」를 고르고 이 코드를 넣으면, 같은 반려동물 기록을 함께 보고 쓸 수 있어요.</div>`}
       <div class="sub">가족 구성원 (${S.me.members.length}명)</div>
       <div class="tags">${S.me.members.map(m => `<span class="tag ${m.id === S.me.user.id ? '' : 'mint'}">${esc(m.nickname)}</span>`).join('')}</div>
     </div>
@@ -793,8 +804,8 @@ async function pageSettings(el) {
       <button class="btn ghost block" style="margin-top:8px" onclick="A.petForm()">＋ 반려동물 추가</button></div>
     <div class="card"><h3>🔔 알림</h3><div class="sub" style="margin-bottom:8px">${'Notification' in window ? (Notification.permission === 'granted' ? '알림이 켜져 있어요. 앱을 열어 두면 일정 시간에 알려 드려요.' : '알림을 켜면 앱을 열 때 오늘 할 일과 정해진 시간에 알려 드려요.') : '이 브라우저는 알림을 지원하지 않아요. 앱 안의 「일정」에서 확인해 주세요.'}</div>
       ${'Notification' in window && Notification.permission !== 'granted' ? '<button class="btn sm" onclick="A.askNotify()">알림 켜기</button>' : ''}</div>
-    <div class="card"><h3>🔑 다른 가족에 참여하기</h3><div class="sub" style="margin-bottom:8px">이미 가입했는데 가족과 합치고 싶다면 가족의 코드를 넣으세요. (지금 가족의 기록은 그대로 남아요)</div>
-      <div class="row"><input id="joincode" placeholder="가족 코드 6자리" style="flex:1;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)"><button class="btn sm" onclick="A.joinFamily()">참여</button></div></div>
+    ${tr ? '' : `<div class="card"><h3>🔑 다른 가족에 참여하기</h3><div class="sub" style="margin-bottom:8px">이미 가입했는데 가족과 합치고 싶다면 가족의 코드를 넣으세요. (지금 가족의 기록은 그대로 남아요)</div>
+      <div class="row"><input id="joincode" placeholder="가족 코드 6자리" style="flex:1;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--bg)"><button class="btn sm" onclick="A.joinFamily()">참여</button></div></div>`}
     <div id="aibox"></div><div id="supabox"></div>`;
   mountGoogle();
   Tryon.card();
@@ -840,6 +851,7 @@ const refresh = () => renderPage();
 const A = {
   authMode(m) { S.authMode = m; renderAuth(); },
   googleSetup() {
+    if (trying()) return toast('체험판에서는 구글 로그인을 쓸 수 없어요');
     sheet(`<h2>구글 로그인 설정이 필요해요<button type="button" data-x>✕</button></h2>
       <p class="sub">구글에서 발급받은 「클라이언트 ID」를 넣으면 켜져요. 발급할 때 「승인된 JavaScript 원본」에 아래 주소를 넣어 주세요.</p>
       <div class="f"><input readonly value="${esc(location.origin)}" onfocus="this.select()"></div>`);
@@ -850,7 +862,7 @@ const A = {
     S.joinMode = m; renderAuth();
     const g = $('#authf'); Object.entries(keep).forEach(([k, v]) => g.elements[k] && (g.elements[k].value = v));
   },
-  async logout() { try { await api('POST', 'logout'); } catch (e) { } saveToken(null); Match.forget(); Meal.forget(); Med.forget(); Deco.forget(); Point.forget(); S.me = null; S.tab = 'home'; renderAuth(); },
+  async logout() { if (trying() && Try.optional) return Try.leave(); try { await api('POST', 'logout'); } catch (e) { } saveToken(null); Match.forget(); Meal.forget(); Med.forget(); Deco.forget(); Point.forget(); S.me = null; S.tab = 'home'; renderAuth(); },
   tab(t) { S.tab = t; render(); window.scrollTo(0, 0); },
   selPet(id) { if (!S.with.has(id)) S.with.clear(); else S.with.add(S.petId); S.petId = id; hideSnack(); render(); },
   goRec(k) { S.rec = k; S.tab = 'records'; render(); },
@@ -952,7 +964,7 @@ const A = {
   },
   shareQr(id) {
     const s = S.shares.find(x => x.id === id); if (!s || !s.token) return;
-    const url = new URL('share#' + s.token, location.href).href;
+    const url = new URL((trying() && Try.optional ? 'share?try#' : 'share#') + s.token, location.href).href;
     const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
     sheet(`<h2>병원에서 이 QR을 찍어 주세요<button type="button" data-x>✕</button></h2>
       <div id="qrbox" style="max-width:260px;margin:0 auto">${qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true })}</div>

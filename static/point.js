@@ -107,7 +107,9 @@ window.Point = (() => {
   /* 초대 코드는 그 코드를 만든 서버에서만 통한다. 공개 주소(SITE)가 체험판이거나 다른 서버면 코드를 빼고 보낸다 */
   const codeOf = iv => !iv.demo && location.origin === new URL(SITE).origin ? iv.code : '';
   function inviteText(iv) {
-    return !codeOf(iv)
+    return trying() && Try.optional
+      ? '<div class="sub" style="line-height:1.6"><b>회원가입하면</b> 내 초대 코드가 생기고, 친구가 그 코드로 가입할 때마다 포인트를 받아요. 지금은 앱 소개 포인트만 드려요.</div>'
+      : !codeOf(iv)
       ? '<div class="sub" style="line-height:1.6">친구 초대 포인트는 <b>정식 앱에서 받을 수 있어요</b>. 지금 초대장은 가입 없이 써 보는 체험판으로 연결돼서 누가 초대했는지 알 수 없어요. 초대장을 보내면 받는 앱 소개 포인트는 지금도 드려요.</div>'
       : `<div class="sub" style="line-height:1.6">친구가 내 초대로 처음 가입해 들어오면 <b>친구 ${iv.friend}P, 나 ${iv.me}P</b>를 드려요.</div>
         <div class="ty-info" style="margin-top:10px"><b>초대한 친구</b><span>모두 ${num(iv.friends)}명</span><b>이번 달 포인트</b><span>${iv.month}/${iv.max}명</span></div>`;
@@ -116,7 +118,7 @@ window.Point = (() => {
   async function invite() {
     try { if (!ST) await load(); } catch (e) { return toast(e.message); }
     const iv = ST.invite, code = codeOf(iv), url = SITE + (code ? '?invite=' + code : '');
-    const text = '🐾 우리 아이 건강과 일상을 함께 기록하는 「펫관리앱」을 써 보세요!' + (code ? `\n초대 코드 ${code}로 처음 가입하면 ${num(iv.friend + iv.welcome)}P를 받아요.` : '\n가입 없이 바로 체험할 수 있어요.');
+    const text = '🐾 우리 아이 건강과 일상을 함께 기록하는 「펫관리앱」을 써 보세요!' + (code ? `\n초대 코드 ${code}로 처음 가입하면 ${num(iv.friend + iv.welcome)}P를 받아요. 가입 없이 먼저 체험해 볼 수도 있어요.` : '\n가입 없이 바로 체험할 수 있어요.');
     sheet(`<h2>💌 친구 초대하기<button type="button" data-x aria-label="닫기">✕</button></h2>
       ${code ? `<div class="sub">내 초대 코드</div><div class="code" id="iv-code" style="margin-bottom:10px">${esc(code)}</div>` : inviteText(iv)}
       <div class="f" style="margin-top:10px"><textarea id="iv-text" readonly rows="5" aria-label="초대장">${esc(text + '\n' + url)}</textarea></div>

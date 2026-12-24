@@ -1,6 +1,6 @@
 """Vercel 입구 — server.py 의 화면·API 를 그대로 쓴다.
 
-- 환경변수 SUPABASE_URL, SUPABASE_SECRET_KEY 가 둘 다 있으면 실제 서비스 (기록은 Supabase 에 저장)
+- 환경변수 SUPABASE_URL, SUPABASE_SECRET_KEY 가 둘 다 있으면 실제 서비스 (기록은 Supabase 에 저장, 가입 없이 체험하기도 함께 나온다)
 - 둘 다 없으면 체험판: 샘플로 시작하고 기록은 방문자 브라우저에만 둔다 (demo.py)
 - 하나만 있거나 값이 틀리면 안내 화면 (실수로 체험판이 열리지 않게)
 """
@@ -13,7 +13,6 @@ os.environ["TZ"] = "Asia/Seoul"
 time.tzset()
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import demo  # noqa: E402
 import server  # noqa: E402
 import supa  # noqa: E402
 import tryon  # noqa: E402
@@ -43,22 +42,13 @@ PAGE = """<!doctype html><html lang="ko"><meta charset="utf-8">
 class handler(server.Handler):
     def page_html(self, html):
         if not DEMO:
-            return html
+            return super().page_html(html)
         return (html.replace("<title>", '<meta name="robots" content="noindex, nofollow">\n<title>', 1)
                 .replace("<script ", '<script src="static/demo.js"></script>\n<script ', 1))
 
-    def demo_api(self, method):
-        if method != "POST" or self.path.split("?")[0] != "/api/demo":
-            return self.send_json({"error": "없는 주소예요"}, 404)
-        try:
-            status, out = demo.run(self.body())
-        except server.ApiError as e:
-            status, out = e.status, {"data": {"error": e.msg}}
-        self.send_json(out, status)
-
     def route(self, method):
-        if DEMO and self.path.startswith("/api/"):
-            return self.demo_api(method)
+        if DEMO and self.path.startswith("/api/") and self.path.split("?")[0] != "/api/demo":
+            return self.send_json({"error": "없는 주소예요"}, 404)
         if not PROBLEM:
             return super().route(method)
         if self.path.startswith("/api/"):

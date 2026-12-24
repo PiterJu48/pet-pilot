@@ -14,6 +14,7 @@ import re
 import secrets
 import sqlite3
 import string
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
@@ -259,8 +260,20 @@ class Handler(BaseHTTPRequestHandler):
                 os.replace(tmp, path)
         return self.send_file(path, cache=True)
 
-    def page_html(self, html):  # 체험판(api/index.py)이 화면에 덧붙일 때 바꿔 쓴다
-        return html
+    def page_html(self, html):
+        """회원가입 옆에 「가입 없이 체험하기」를 함께 둔다. 체험판만 여는 곳(api/index.py)은 바꿔 쓴다."""
+        return html.replace("<script ", '<script src="static/demo.js" data-optional></script>\n<script ', 1)
+
+    def demo_api(self, method):
+        """체험 기록은 방문자 브라우저가 들고 있다. 회원 DB(connect)는 열지 않는다."""
+        import demo  # demo 가 이 파일을 쓰므로 여기서 부른다
+        if method != "POST":
+            return self.send_json({"error": "없는 주소예요"}, 404)
+        try:
+            status, out = demo.run(self.body())
+        except ApiError as e:
+            status, out = e.status, {"data": {"error": e.msg}}
+        self.send_json(out, status)
 
     def send_index(self, page="index.html"):
         """static 파일 주소에 수정 시각을 붙여, 고친 뒤 옛 파일이 캐시에서 나오지 않게 한다."""
@@ -350,6 +363,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_error(404)
                 return self.send_photo(name)
             return self.send_index()
+
+        if path == "/api/demo":
+            return self.demo_api(method)
 
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         parts = [p for p in path[5:].split("/") if p]
@@ -1298,6 +1314,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    sys.modules["server"] = sys.modules[__name__]  # demo.py 가 이 파일을 한 번 더 읽지 않게
     init_db()
     supa.load(DATA)
     tryon.load(DATA)

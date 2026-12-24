@@ -1,4 +1,4 @@
-"""체험판 — 저장소(Supabase) 없이 화면과 기능만 공개할 때 쓴다.
+"""체험 — 저장소(Supabase) 없이 공개하는 체험판과, 실제 서비스의 「가입 없이 체험하기」가 함께 쓴다.
 
 기록 전체를 방문자의 브라우저가 들고 있다가 요청마다 함께 보낸다. 서버는 메모리 DB 에 잠깐 풀어
 server.py 의 기능을 그대로 돌리고 결과만 돌려준 뒤 버린다. 그래서 서버에 남는 것이 없고 방문자끼리 섞이지 않는다.
@@ -81,6 +81,9 @@ def run(req):
         else:
             try:
                 load(c, req["state"])
+                # 로그아웃해도 샘플 계정으로는 언제든 다시 들어올 수 있게 한다
+                c.execute("INSERT OR IGNORE INTO sessions(token, user_id, created) SELECT ?, id, created FROM users WHERE username='demo'",
+                          (SAMPLE_TOKEN,))
             except (sqlite3.Error, TypeError, AttributeError):
                 raise server.ApiError(400, "체험판 기록을 읽을 수 없어요. 「처음부터」를 눌러 주세요")
         if req.get("path") is None:  # 샘플만 받기
@@ -90,6 +93,8 @@ def run(req):
         parts = [p for p in url.path.split("/") if p]
         method, body = str(req.get("method") or "GET"), req.get("body")
         head = parts[0] if parts else ""
+        if head == "config":  # 체험에서는 구글 로그인을 쓰지 않는다
+            return 200, {"data": {"google_client_id": ""}}
         if head == "supabase":
             return 200, {"data": {"connected": False, "owner": False}}
         if head == "tryon":  # 로그인이 없어 횟수를 셀 수 없으므로 체험판에서는 AI를 부르지 않는다

@@ -173,6 +173,7 @@ a{color:var(--p)}
 .in-cta .btn{min-height:50px;font-size:16px}
 .in-cta p{margin:8px 0 6px;font-size:13px;color:#6f645c}
 .in-login{width:100%;min-height:44px;font-size:14px;color:#6f645c}.in-login b{color:var(--pt)}
+.in-two{display:flex;gap:8px;margin-top:2px}.in-two .in-login{flex:1;width:auto;white-space:nowrap}.in-two .in-login+.in-login{border-left:1px solid var(--line)}
 .in-back{min-height:44px;padding:0 12px 0 0;color:#6f645c;font-weight:600}
 .in-cta button:focus-visible,.in-back:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 

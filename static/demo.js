@@ -1,6 +1,10 @@
 'use strict';
-/* 체험판: 기록을 이 브라우저에만 두고, api/ 요청마다 함께 보내 결과를 받는다. 서버에는 저장하지 않는다. */
+/* 체험: 기록을 이 브라우저에만 두고, api/ 요청마다 함께 보내 결과를 받는다. 서버에는 저장하지 않는다.
+   - 체험판 주소: 늘 켜져 있다
+   - 실제 서비스(data-optional): 소개 화면의 「가입 없이 체험하기」를 눌러야 켜지고, 끄면 회원 화면으로 돌아간다.
+     회원의 로그인 열쇠(pet_token)를 건드리지 않게 체험 열쇠는 pet_demo_token 에 따로 둔다 */
 (() => {
+  const optional = document.currentScript.hasAttribute('data-optional'), TKEY = 'pet_demo_token', FLAG = 'pet_try';
   const KEY = 'pet_demo', PKEY = 'pet_demo_photos', DAYS = 100, SAMPLE = 'd'.repeat(32);
   const sharePage = /\/share$/.test(location.pathname);
   const real = window.fetch.bind(window), mem = {};
@@ -13,10 +17,18 @@
   };
   function clear() {
     [KEY, PKEY].forEach(k => { delete mem[k]; if (canStore) localStorage.removeItem(k); });
-    if (canStore) { localStorage.removeItem('pet_match'); localStorage.removeItem('pet_meal'); localStorage.removeItem('pet_intro'); localStorage.setItem('pet_token', 'demo'); }
+    if (!canStore) return;
+    if (!optional) ['pet_match', 'pet_meal', 'pet_intro'].forEach(k => localStorage.removeItem(k));
+    localStorage.setItem(TKEY, 'demo');
   }
-  const saved = read(KEY);
-  if (!saved || !saved.state || Date.now() - saved.made > DAYS * 86400000) clear();
+  function prepare() {
+    const saved = read(KEY);
+    if (!saved || !saved.state || Date.now() - saved.made > DAYS * 86400000) return clear();
+    if (!canStore || localStorage.getItem(TKEY)) return;
+    const old = localStorage.getItem('pet_token'); // 열쇠를 따로 두기 전에 쓰던 체험 기록
+    if ((saved.state.sessions || []).some(s => s.token === old)) { localStorage.setItem(TKEY, old); localStorage.removeItem('pet_token'); }
+    else if (optional) localStorage.setItem(TKEY, 'demo');
+  }
 
   /* 사진은 서버로 보내지 않고 이름표(demo-photo:번호)만 보낸다 */
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -63,7 +75,7 @@
     }
     return reply(status, data);
   }
-  window.fetch = (url, opt = {}) => {
+  const hook = (url, opt = {}) => {
     if (typeof url !== 'string' || !url.startsWith('api/')) return real(url, opt);
     const path = url.slice(4), isRead = (opt.method || 'GET') === 'GET' && read(KEY);
     const job = last.then(() => call(path, opt));
@@ -75,18 +87,36 @@
   const bar = document.createElement('div');
   bar.id = 'demo-bar';
   bar.style.cssText = 'max-width:520px;margin:0 auto;padding:9px 16px;display:flex;align-items:center;gap:10px;background:#2b2622;color:#fff;font-size:12.5px;line-height:1.45';
-  bar.innerHTML = '<div style="flex:1"></div>';
+  bar.innerHTML = '<div style="flex:1;min-width:0"></div>';
   const note = t => { bar.firstChild.textContent = t; };
-  note(sharePage ? '체험판 · 병원에서 보게 될 화면이에요.' : '체험판 · 적은 내용은 이 브라우저에만 최대 100일 저장돼요. 실제 개인정보는 넣지 마세요.');
+  note(sharePage ? '체험판 · 병원에서 보게 될 화면이에요.' : optional ? '체험 중 · 적은 내용은 이 브라우저에만 저장돼요.' : '체험판 · 적은 내용은 이 브라우저에만 최대 100일 저장돼요. 실제 개인정보는 넣지 마세요.');
   if (!sharePage) {
-    const b = document.createElement('button');
-    b.textContent = '처음부터';
-    b.style.cssText = 'flex:none;padding:7px 11px;border-radius:10px;background:rgba(255,255,255,.18);color:#fff;font-size:12.5px;font-weight:700';
-    b.onclick = () => { if (confirm('적은 내용을 지우고 샘플 상태로 되돌릴까요?')) { clear(); location.reload(); } };
-    bar.appendChild(b);
+    const btn = (text, bg, f) => {
+      const b = document.createElement('button');
+      b.textContent = text; b.onclick = f;
+      b.style.cssText = `flex:none;padding:7px 11px;border-radius:10px;background:${bg};color:#fff;font-size:12.5px;font-weight:700`;
+      bar.appendChild(b);
+    };
+    btn('처음부터', 'rgba(255,255,255,.18)', () => { if (confirm('적은 내용을 지우고 샘플 상태로 되돌릴까요?')) { clear(); location.reload(); } });
+    if (optional) btn('회원가입', '#c2502a', () => leave('signup'));
   }
-  document.body.prepend(bar);
-  document.addEventListener('DOMContentLoaded', () => {
-    if (window.A) window.A.googleSetup = () => window.toast('체험판에서는 구글 로그인을 쓸 수 없어요');
-  });
+
+  /* 켜기·끄기 */
+  const q = new URLSearchParams(location.search);
+  function on() {
+    if (Try.on) return;
+    prepare(); window.fetch = hook; document.body.prepend(bar); Try.on = true;
+  }
+  function start() { on(); if (canStore) localStorage.setItem(FLAG, '1'); return canStore ? localStorage.getItem(TKEY) : 'demo'; }
+  /* mode: signup·login 이면 그 화면으로, 없으면 소개로. 체험 기록은 남겨 두어 다시 볼 수 있다 */
+  function leave(mode) {
+    if (canStore) [FLAG, 'pet_meal'].forEach(k => localStorage.removeItem(k)); // 집밥 메모는 아이 번호로 저장돼 회원의 아이와 섞일 수 있다
+    const to = new URLSearchParams(), inv = q.get('invite');
+    if (inv) to.set('invite', inv);
+    to.set('auth', mode || 'intro');
+    location.replace(location.pathname + '?' + to);
+  }
+  const Try = window.Try = { on: false, optional, key: TKEY, start, leave, forget() { if (canStore) localStorage.removeItem(FLAG); } };
+  // 실제 서비스에서 병원 화면은 체험 QR(?try)일 때만, 앱은 체험하던 사람이 초대·가입 주소로 온 것이 아닐 때만 저절로 켠다
+  if (!optional || (sharePage ? q.has('try') : canStore && localStorage.getItem(FLAG) && !q.has('invite') && !q.has('auth'))) on();
 })();
