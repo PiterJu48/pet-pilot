@@ -5,6 +5,7 @@ server.py 의 기능을 그대로 돌리고 결과만 돌려준 뒤 버린다. �
 """
 import json
 import sqlite3
+import threading
 import time
 import traceback
 from datetime import datetime, timedelta
@@ -17,18 +18,20 @@ SAMPLE_SHARE = "d" * 32        # 다른 휴대폰으로 QR 을 찍었을 때 보
 MAX_ROWS = 5000
 
 _schema = None
+_lock = threading.Lock()
 
 
 def fresh():
     """빈 메모리 DB. 표 모양은 server.init_db() 가 만든 것을 그대로 따른다."""
     global _schema
-    if _schema is None:
-        server.init_db()
-        src = server.connect_local()
-        sql = [r["sql"] for r in src.execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC")]
-        cols = {t: [r["name"] for r in src.execute(f"PRAGMA table_info({t})")] for t in server.ALL_TABLES}
-        src.close()
-        _schema = (sql, cols)
+    with _lock:  # 서버가 막 깨어났을 때 요청이 겹쳐도 준비는 한 번만 한다
+        if _schema is None:
+            server.init_db()
+            src = server.connect_local()
+            sql = [r["sql"] for r in src.execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type DESC")]
+            cols = {t: [r["name"] for r in src.execute(f"PRAGMA table_info({t})")] for t in server.ALL_TABLES}
+            src.close()
+            _schema = (sql, cols)
     c = sqlite3.connect(":memory:")
     c.row_factory = sqlite3.Row
     for s in _schema[0]:
