@@ -416,3 +416,17 @@ h3+.med-item{border-top:0;padding-top:4px}
 #pt-pop b{white-space:nowrap}
 @media (prefers-reduced-motion:reduce){#pt-pop{transition:opacity .2s;transform:translate(-50%,0)}}
 body:has(#point-root) #snack,body:has(#deco-root) #snack{display:none}
+
+/* 적정 몸무게 */
+button.tag{line-height:1.45}
+.wt-num{font-size:26px;font-weight:800;margin:4px 0 2px}
+.wt-bar{position:relative;height:12px;border-radius:99px;background:#f3ebe5;margin:18px 0 28px}
+.wt-bar i{position:absolute;top:0;height:100%;background:var(--mint);opacity:.55;border-radius:99px}
+.wt-bar b{position:absolute;top:-5px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--p);border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.25)}
+.wt-bar span{position:absolute;top:18px;transform:translateX(-50%);font-size:12px;color:var(--sub)}
+.wt-sizes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.wt-sizes small{display:block;font-weight:400;font-size:12px}.wt-sizes .btn{flex-direction:column}
+.wt-feel{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;font-size:14px;line-height:1.6}
+.wt-feel summary{font-weight:700;cursor:pointer;min-height:28px}
+.wt-feel p{margin:6px 0}.wt-feel ul{margin:6px 0;padding-left:18px}
+.wt-key{display:flex;align-items:center;gap:6px;margin-top:6px}.wt-key i{width:18px;height:10px;border-radius:3px;background:var(--mint);opacity:.4}

@@ -565,7 +565,7 @@ async function pageHome(el) {
         ${p.breed ? `<span class="tag">${esc(p.breed)}</span>` : ''}
         ${p.birthday ? `<span class="tag mint">${ageText(p.birthday)}</span>` : ''}
         ${p.gender ? `<span class="tag blue">${esc(p.gender)}${p.neutered === '했음' ? '·중성화' : ''}</span>` : ''}
-        ${w ? `<span class="tag gray">⚖️ ${esc(w.kg)}kg</span>` : ''}
+        ${w ? Weight.tag(p, w) : ''}
       </div>${Deco.intro(p)}</div>
       <button class="btn gray sm" onclick="A.petForm(${p.id})">수정</button></div>
       ${p.vet_phone ? `<a class="btn ghost block" style="margin-top:12px;text-decoration:none" href="tel:${esc(p.vet_phone)}">📞 ${esc(p.vet_name || '동물병원')} 전화하기</a>` : ''}
@@ -649,10 +649,10 @@ async function recDaily(p) {
     </div>`;
 }
 
-function chartSvg(pts) {
+function chartSvg(pts, band) { // band: 기록마다 [최소, 최대] 참고 범위
   if (pts.length < 2) return '<div class="empty">몸무게를 2번 이상 기록하면 그래프가 그려져요.</div>';
   const W = 340, H = 170, L = 34, R = 10, T = 14, B = 26;
-  const ys = pts.map(p => p.kg), mn = Math.min(...ys), mxv = Math.max(...ys);
+  const ys = [...pts.map(p => p.kg), ...(band || []).flat().filter(v => v > 0)], mn = Math.min(...ys), mxv = Math.max(...ys);
   const lo = mn - (mxv - mn || 1) * .2, hi = mxv + (mxv - mn || 1) * .2;
   const x = i => L + i * (W - L - R) / (pts.length - 1);
   const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
@@ -661,7 +661,7 @@ function chartSvg(pts) {
   const grid = [0, .5, 1].map(r => { const v = lo + (hi - lo) * r; return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#f0e6de"/><text x="${L - 4}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="#857a72">${v.toFixed(1)}</text>`; }).join('');
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">
     <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--p)" stop-opacity=".3"/><stop offset="1" stop-color="var(--p)" stop-opacity="0"/></linearGradient></defs>
-    ${grid}<polygon points="${area}" fill="url(#g)"/><polyline points="${line}" fill="none" stroke="var(--p)" stroke-width="2.5" stroke-linejoin="round"/>
+    ${grid}${band ? `<polygon points="${[...band.map((b, i) => [i, b[1]]), ...band.map((b, i) => [i, b[0]]).reverse()].map(([i, v]) => `${x(i).toFixed(1)},${Math.min(H - B, y(v)).toFixed(1)}`).join(' ')}" fill="var(--mint)" opacity=".2"/>` : `<polygon points="${area}" fill="url(#g)"/>`}<polyline points="${line}" fill="none" stroke="var(--p)" stroke-width="2.5" stroke-linejoin="round"/>
     ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.kg)}" r="3.5" fill="#fff" stroke="var(--p)" stroke-width="2"/>`).join('')}
     <text x="${L}" y="${H - 8}" font-size="10" fill="#857a72">${md(pts[0].date)}</text>
     <text x="${W - R}" y="${H - 8}" font-size="10" fill="#857a72" text-anchor="end">${md(pts[pts.length - 1].date)}</text></svg>`;
@@ -670,13 +670,14 @@ function chartSvg(pts) {
 async function recWeight(p) {
   const list = await api('GET', `t/weights?pet_id=${p.id}`);
   const pts = list.filter(w => w.kg !== null && w.kg !== '').map(w => ({ date: w.date, kg: Number(w.kg) })).reverse().slice(-20);
-  const cur = list[0], prev = list[1];
+  const cur = list[0], prev = list[1], band = Weight.band(p, pts);
   const diff = cur && prev ? (Number(cur.kg) - Number(prev.kg)) : null;
   return `
     <div class="card"><div class="row"><div class="grow"><div class="sub">현재 몸무게 ${Point.tag('weight')}</div>
       <div style="font-size:28px;font-weight:800">${cur ? esc(cur.kg) + '<span style="font-size:16px"> kg</span>' : '-'}</div></div>
       ${diff !== null ? `<span class="tag ${diff > 0 ? 'red' : diff < 0 ? 'blue' : 'gray'}">지난번보다 ${diff > 0 ? '+' : ''}${diff.toFixed(2)}kg</span>` : ''}</div>
-      ${chartSvg(pts)}</div>
+      ${chartSvg(pts, band)}${band && pts.length > 1 ? '<div class="sub wt-key"><i></i>품종·나이로 어림한 참고 범위</div>' : ''}</div>
+    ${Weight.card(p, cur)}
     <div class="card"><h3>📋 기록</h3>${list.length ? `<div class="list">${list.map(w =>
     `<div class="item" onclick="A.weightForm(${w.id})" style="cursor:pointer"><div class="ic">⚖️</div><div class="grow"><div class="t">${esc(w.kg)} kg</div>
       <div class="sub">${esc(w.date)}${w.memo ? ' · ' + esc(w.memo) : ''}</div></div></div>`).join('')}</div>` : '<div class="empty">＋ 버튼으로 몸무게를 기록해 보세요.</div>'}</div>
