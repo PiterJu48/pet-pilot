@@ -151,8 +151,33 @@ a{color:var(--p)}
 .cb{display:flex;align-items:center;gap:8px;font-size:14px}
 .cb input{width:20px;height:20px;accent-color:var(--p)}
 
+/* 앱 소개 */
+#app:has(.in){padding-bottom:calc(132px + env(safe-area-inset-bottom))}
+.in{word-break:keep-all}
+.in-hero{position:relative}
+.in-hero img{display:block;width:100%;height:min(46vh,440px);min-height:220px;object-fit:cover;object-position:50% 18%}
+.in-logo{position:absolute;left:16px;top:14px;padding:7px 13px;border-radius:99px;background:var(--card);font-weight:800;font-size:15px}
+.in-lead{padding:24px 22px 0}
+.in h1{margin:0;font-size:29px;line-height:1.3;letter-spacing:-.04em}
+.in p{margin:8px 0 0;color:#6f645c;line-height:1.55}
+.in .in-inv{background:var(--mintbg);color:#1d6b58;border-radius:12px;padding:10px 12px;font-weight:600}
+.in section{padding:44px 22px 0}
+.in h2{margin:0;font-size:21px;letter-spacing:-.03em}
+.in-ex{margin:16px 0 0}.in-ex .qbtn{cursor:default}
+.in-med{display:flex;gap:12px;padding:10px 0;line-height:1.45}.in-med+.in-med{border-top:1px solid var(--line)}
+.in-med span{display:block;font-size:13px;color:var(--sub)}.in-med .ok{color:#24826c;font-weight:600}
+.in .list{margin-top:8px}.in .item{align-items:flex-start;padding:14px 0}.in .item .sub{margin-top:2px;line-height:1.5}
+.in .m-entry{margin:14px 0 0}
+.in-cta{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(8px + env(safe-area-inset-bottom))}
+.in-cta>div{max-width:488px;margin:0 auto;text-align:center}
+.in-cta .btn{min-height:50px;font-size:16px}
+.in-cta p{margin:8px 0 6px;font-size:13px;color:#6f645c}
+.in-login{width:100%;min-height:44px;font-size:14px;color:#6f645c}.in-login b{color:var(--pt)}
+.in-back{min-height:44px;padding:0 12px 0 0;color:#6f645c;font-weight:600}
+.in-cta button:focus-visible,.in-back:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
 /* 로그인 */
-.auth{padding:40px 22px}
+.auth{padding:12px 22px 40px}
 .auth .hi{text-align:center;margin-bottom:24px}
 .auth .hi .e{font-size:64px}
 .auth .hi h1{margin:8px 0 4px;font-size:26px}

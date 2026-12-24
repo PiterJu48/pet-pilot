@@ -293,8 +293,10 @@ function dropInvite() {
 }
 async function boot() {
   if (S.gid === undefined) { try { S.gid = (await api('GET', 'config')).google_client_id || ''; } catch (e) { } }
+  const had = S.me; // 쓰던 중에 로그인이 풀렸으면 소개를 건너뛴다
   try { S.me = await api('GET', 'me'); } catch (e) { S.me = null; }
-  if (!S.me) return renderAuth();
+  if (!S.me) return had || Intro.onAuth() ? renderAuth() : Intro.render();
+  if (Intro.needed()) return Intro.render();
   if (S.invite) { dropInvite(); toast('이미 가입한 계정이에요. 초대 포인트는 처음 가입할 때만 드려요'); }
   await loadPets();
   render();
@@ -343,7 +345,7 @@ async function onGoogle(r) {
 function renderAuth() {
   Deco.theme(null);
   const login = S.authMode === 'login', goog = S.authMode === 'google';
-  $('#app').innerHTML = `<div class="auth">
+  $('#app').innerHTML = `<div class="auth"><button class="in-back" onclick="Intro.back()">‹ 앱 소개</button>
     <div class="hi"><div class="e">🐶🐱</div><h1>펫관리앱</h1><div class="muted">우리 가족 반려동물 건강·일상을 함께 기록해요</div></div>
     <div class="card">${goog ? `<div style="margin-bottom:14px"><b>거의 다 됐어요!</b><div class="sub">${esc(S.google.email)} 계정으로 가입해요. 이미 쓰던 아이디가 있다면 그 아이디로 로그인한 뒤 「설정」에서 구글을 연결해 주세요.</div></div>`
       : '<div id="gbtn" class="gbtn"></div><div class="or">또는</div>'}<form id="authf" novalidate>
